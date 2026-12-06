@@ -176,9 +176,53 @@ section.block{padding-top:clamp(32px,6vw,52px)}
 .daily{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:16px;gap:8px}
 details.more{border-top:0}
 
+
+/* ---- life: motion, tint, pm panel (all off under reduced-motion) ---- */
+body{position:relative}
+body::before{content:"";position:absolute;top:0;left:0;right:0;height:380px;z-index:-1;pointer-events:none;background:radial-gradient(90% 100% at 100% 0%,var(--glow,transparent),transparent 70%)}
+.alert{margin:0 0 12px;padding:10px 14px;border-radius:14px;font-size:.9rem;background:var(--surface);border:1px solid var(--c);box-shadow:inset 4px 0 0 var(--c)}
+.sum{transition:transform .18s ease,box-shadow .25s ease,border-color .25s ease}
+@media (hover:hover){.sum:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(11,42,74,.10)}}
+.sum[data-id="pm"]{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.sum[data-id="pm"]:active{transform:scale(.98)}
+.sum[data-id="pm"]:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.chev{display:inline-block;width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translateY(-2px);margin-left:6px;transition:transform .25s ease}
+.chev.up{transform:rotate(-135deg) translate(-1px,-1px)}
+.moonicon{filter:drop-shadow(0 0 5px rgba(157,123,176,.45))}
+.pmmore{grid-column:1/-1;display:grid;grid-template-rows:0fr;transition:grid-template-rows .3s ease,opacity .25s ease;opacity:0;margin-top:-12px}
+.pmmore.open{grid-template-rows:1fr;opacity:1;margin-top:0}
+.pmmore>div{overflow:hidden;min-height:0}
+.pmmore.open>div{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:14px 14px 12px}
+.skydays{grid-template-columns:1fr!important}
+.pmhead{margin:0 0 8px;font-size:.88rem}
+.pmsvg{width:100%;max-width:520px;height:auto;display:block;touch-action:pan-y}
+.pmg{stroke:var(--line);stroke-dasharray:3 3}.pmt{font-size:9px;fill:var(--ink-3)}
+.pmhit{cursor:crosshair}
+#pmRead{margin:8px 0 0;font-size:.86rem;color:var(--ink-2);min-height:1.4em}
+.hrs{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+.hrstop{display:flex;justify-content:space-between;align-items:center;font-size:.8rem}
+.lg{display:flex;align-items:center;gap:5px;color:var(--ink-3)}.lg i{width:9px;height:9px;border-radius:3px;display:inline-block;margin-left:6px}
+.lg i.hi,.cb i.hi{background:var(--sky)}.lg i.mid,.cb i.mid{background:var(--moon)}.lg i.lo,.cb i.lo{background:var(--ink-3)}
+.hcols{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.hc{text-align:center;font-size:.78rem;color:var(--ink-3);padding:6px 4px 4px;border-radius:12px;border:1px solid transparent}
+.hc.sn{border-color:var(--line);background:var(--bg);color:var(--ink);font-weight:600}
+.cb{height:56px;display:flex;align-items:flex-end;justify-content:center;gap:3px;margin-bottom:6px}
+.cb i{width:9px;border-radius:3px 3px 1px 1px;display:block}
+.skyday.grow .bar i{transform-origin:left;animation:grow .8s cubic-bezier(.2,.7,.2,1) both}
+.skyday.grow .cb i{transform-origin:bottom;animation:growY .8s .15s cubic-bezier(.2,.7,.2,1) both}
+.nowdot{animation:pulse 2.4s ease-out infinite;transform-box:fill-box;transform-origin:center}
+html.tt *{transition:background-color .35s ease,color .35s ease,border-color .35s ease!important}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes growY{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes pulse{0%{transform:scale(1)}50%{transform:scale(1.35)}100%{transform:scale(1)}}
+body.intro main>section{animation:rise .6s cubic-bezier(.2,.7,.2,1) both}
+body.intro main>section:nth-of-type(2){animation-delay:.07s}body.intro main>section:nth-of-type(3){animation-delay:.14s}
+body.intro main>section:nth-of-type(4){animation-delay:.21s}body.intro main>section:nth-of-type(5){animation-delay:.28s}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
-<body>
+<body class="intro">
 <a class="skip" href="#main">ข้ามไปเนื้อหาหลัก</a>
 <div class="wrap">
   <header class="top">
@@ -187,7 +231,7 @@ details.more{border-top:0}
   </header>
 
   <main id="main">
-    <section class="hero" aria-label="เวลาปัจจุบัน">
+    <section class="hero" id="hero" aria-label="เวลาปัจจุบัน">
       <div>
         <p class="date" id="date">—</p>
         <p class="clock num" id="clock" aria-label="เวลาปัจจุบัน">--:--<small>--</small></p>
@@ -195,6 +239,8 @@ details.more{border-top:0}
       </div>
       <div class="next" id="next"></div>
     </section>
+
+    <div id="alert"></div>
 
     <section class="summary" aria-label="สรุปสภาพปัจจุบัน" id="summary"></section>
 
@@ -494,9 +540,11 @@ function nextEvents(now){
   EV.forEach(e => { if (e.kind && e.t > now && e.t < now + 2*DAYMS) list.push({ t:e.t, label: e.kind==="H"?"น้ำขึ้นสูงสุด":"น้ำลงต่ำสุด", type:"tide", h:e.h, kind:e.kind }); });
   return list.filter(e=>e.t>now).sort((a,b)=>a.t-b.t);
 }
+let pmOpen = false, skyAnimated = false;
 const row = (k,v)=>`<dt>${k}</dt><dd class="num">${v}</dd>`;
 const card = (id, big, small, rows, tag, na) => { const st = state[id];
-  return `<article class="sum" aria-label="${st.title}"><h2><i style="background:${st.color}"></i>${st.title}</h2>
+  const act = id==="pm" && !na ? ` data-id="pm" role="button" tabindex="0" aria-expanded="${pmOpen}" aria-controls="pmMore"` : "";
+  return `<article class="sum"${act} aria-label="${st.title}"><h2><i style="background:${st.color}"></i>${st.title}</h2>
     <p class="big${na?" na":""}">${big}</p><p class="small">${small||""}</p><dl>${rows}</dl><span class="tag">${tag}</span></article>`; };
 function renderData(now){
   const b = bkk(now), s = sunFor(b), nxt = nextEvents(now), n0 = nxt[0];
@@ -513,7 +561,8 @@ function renderData(now){
   const mn = m.next ? `${PHASE_NAME[m.next.deg]} ${dShort.format(m.next.t)}` : "—";
   const moonCard = card("moon", `${moonSvg(m.ph.elong)}<span class="num">${pct}%</span>`, phaseName(m.ph.elong),
     row("ขึ้น", m.rise?hhmm(m.rise):"ไม่มีวันนี้")+row("ตก", m.set?hhmm(m.set):"ไม่มีวันนี้")+row("ถัดไป", mn), "", false);
-  el("summary").innerHTML = sunCard + tideCard + pmCard(now) + moonCard;
+  el("summary").innerHTML = sunCard + tideCard + pmCard(now) + moonCard + pmPanel(now);
+  renderAlert(now); heroGlow(now, s);
   renderTimeline(now, b, s);
   renderChart(now, b);
   renderSky(now);
@@ -644,27 +693,72 @@ function skyFor(day, sunsetMs){ const d = NET.wx.data; if (!d || !sunsetMs) retu
   const low = hourlyAt(h,"cloud_cover_low",sunsetMs), mid = hourlyAt(h,"cloud_cover_mid",sunsetMs), high = hourlyAt(h,"cloud_cover_high",sunsetMs), tot = hourlyAt(h,"cloud_cover",sunsetMs), rain = hourlyAt(h,"precipitation_probability",sunsetMs);
   if (low==null||mid==null||high==null) return null;
   const sc = skyScore(low,mid,high,rain); return { day, t:sunsetMs, low, mid, high, tot, rain, sc }; }
-function skyDays(now){ const b = bkk(now); return [0,1].map(n => { const bb = addDays(b,n), s = sunFor(bb); return { n, b:bb, sunset:s.sunset, sky: skyFor(n, s.sunset) }; }); }
+function skyDays(now){ const b = bkk(now), s = sunFor(b); return [{ n:0, b, sunset:s.sunset, sky: skyFor(0, s.sunset) }]; }
 function bar(label, v, cls){ return `<div class="lyr"><span>${label}</span><span class="bar" role="img" aria-label="${label} ${Math.round(v)}%"><i class="${cls}" style="width:${Math.max(0,Math.min(100,v)).toFixed(0)}%"></i></span><span class="num">${Math.round(v)}%</span></div>`; }
+/* hourly cloud layers 16:00-19:00 today (model values as returned; nothing derived) */
+function cloudHours(now, sunsetMs){ const d = NET.wx.data; if (!d) return ""; const h = d.hourly, k = key(bkk(now)), sh = sunsetMs ? Math.floor(bkk(sunsetMs).min/60) : -1, cols = [];
+  for (let hr = 16; hr <= 19; hr++) { const i = h.time.indexOf(`${k}T${pad(hr)}:00`); if (i<0) continue;
+    const hi = h.cloud_cover_high[i], mi = h.cloud_cover_mid[i], lo = h.cloud_cover_low[i]; if (hi==null||mi==null||lo==null) continue;
+    const bar = (v,c) => `<i class="${c}" style="height:${Math.max(3,Math.min(100,v)).toFixed(0)}%"></i>`;
+    cols.push(`<div class="hc${hr===sh?" sn":""}" role="img" aria-label="${pad(hr)}:00 เมฆสูง ${Math.round(hi)}% กลาง ${Math.round(mi)}% ต่ำ ${Math.round(lo)}%"><div class="cb">${bar(hi,"hi")}${bar(mi,"mid")}${bar(lo,"lo")}</div><span class="num">${pad(hr)}:00</span></div>`); }
+  if (!cols.length) return "";
+  return `<div class="hrs"><div class="hrstop"><span class="muted">เมฆรายชั่วโมง</span><span class="lg"><i class="hi"></i>สูง<i class="mid"></i>กลาง<i class="lo"></i>ต่ำ</span></div><div class="hcols">${cols.join("")}</div></div>`; }
 function renderSky(now){
-  const days = skyDays(now), names = ["วันนี้","พรุ่งนี้"];
-  el("skyBody").innerHTML = days.map(d => {
-    const past = d.sunset && d.sunset < now, head = `<h3>${names[d.n]} · ตก ${d.sunset?hhmm(d.sunset):"—"}${past?' <span class="muted">(ผ่านแล้ว)</span>':""}</h3>`;
-    if (!d.sky) return `<div class="skyday">${head}<p class="muted">${NET.wx.status==="loading"?"กำลังดึงข้อมูลเมฆ…":"ไม่มีข้อมูลเมฆ ("+whyNone()+")"}</p></div>`;
-    const k = d.sky;
-    return `<div class="skyday${past?" past":""}">${head}
+  const d = skyDays(now)[0], past = d.sunset && d.sunset < now, grow = !skyAnimated && d.sky ? " grow" : "";
+  const head = `<h3>วันนี้ · ตก ${d.sunset?hhmm(d.sunset):"—"}${past?' <span class="muted">(ผ่านแล้ว)</span>':""}</h3>`;
+  if (!d.sky) { el("skyBody").innerHTML = `<div class="skyday">${head}<p class="muted">${NET.wx.status==="loading"?"กำลังดึงข้อมูลเมฆ…":"ไม่มีข้อมูลเมฆ ("+whyNone()+")"}</p></div>`; return; }
+  const k = d.sky; skyAnimated = true;
+  el("skyBody").innerHTML = `<div class="skyday${past?" past":""}${grow}">${head}
       <p class="score"><span class="stars" aria-hidden="true">${stars(k.sc)}</span> <b>${SKY_LABEL[k.sc]}</b> <span class="muted num">(${k.sc}/5)</span></p>
       <p class="muted">${skyReason(k.low,k.mid,k.high)}${k.rain!=null&&k.rain>=30?` · โอกาสฝน ${Math.round(k.rain)}%`:""}</p>
-      <div class="lyrs">${bar("เมฆสูง",k.high,"hi")}${bar("เมฆกลาง",k.mid,"mid")}${bar("เมฆต่ำ",k.low,"lo")}</div></div>`; }).join("");
+      <div class="lyrs">${bar("เมฆสูง",k.high,"hi")}${bar("เมฆกลาง",k.mid,"mid")}${bar("เมฆต่ำ",k.low,"lo")}</div>${cloudHours(now, d.sunset)}</div>`;
 }
 /* PM: Thai PCD bands for PM2.5 (24-h standard, in force 1 Jun 2023). Model value is hourly, so bands are a rough guide only. */
 const PM_BANDS = [[15,"ดีมาก","#3b9ae1"],[25,"ดี","#3fb36b"],[37.5,"ปานกลาง","#e0b000"],[75,"เริ่มมีผลต่อสุขภาพ","#f08a24"],[Infinity,"มีผลต่อสุขภาพ","#e5484d"]];
-function pmCard(now){ const n = NET.aq, h = n.data && n.data.hourly, v25 = h ? hourlyAt(h,"pm2_5",now) : null, v10 = h ? hourlyAt(h,"pm10",now) : null;
-  if (v25==null) return card("pm", n.status==="loading" ? "กำลังดึง…" : "ไม่มีข้อมูล", "", "", n.status==="error" ? "ดึงไม่ได้ · ดูข้อมูลและข้อจำกัด" : n.status==="ok" ? "ไม่มีค่าที่เวลานี้" : "", true);
-  const bd = PM_BANDS.find(x => v25 <= x[0]);
-  return card("pm", `<span class="num">${Math.round(v25)}</span><span class="unit">µg/m³</span>`, `PM2.5 · <i class="dot" style="background:${bd[2]}"></i>${bd[1]}`,
-    row("PM10", v10==null?"—":Math.round(v10)), "แบบจำลอง", false); }
+function pmNow(now){ const n = NET.aq, h = n.data && n.data.hourly; if (!h) return null; const v25 = hourlyAt(h,"pm2_5",now); if (v25==null) return null;
+  return { v25, v10: hourlyAt(h,"pm10",now), bd: PM_BANDS.find(x => v25 <= x[0]) }; }
+function pmCard(now){ const n = NET.aq, p = pmNow(now);
+  if (!p) return card("pm", n.status==="loading" ? "กำลังดึง…" : "ไม่มีข้อมูล", "", "", n.status==="error" ? "ดึงไม่ได้ · ดูข้อมูลและข้อจำกัด" : n.status==="ok" ? "ไม่มีค่าที่เวลานี้" : "", true);
+  return card("pm", `<span class="num">${Math.round(p.v25)}</span><span class="unit">µg/m³</span>`, `PM2.5 · <i class="dot" style="background:${p.bd[2]}"></i>${p.bd[1]}`,
+    row("PM10", p.v10==null?"—":Math.round(p.v10)), `แบบจำลอง · แตะดูรายชั่วโมง <span class="chev${pmOpen?" up":""}" aria-hidden="true"></span>`, false); }
+const PM_ALERT = 37.5;
+function renderAlert(now){ const p = pmNow(now);
+  el("alert").innerHTML = p && p.v25 > PM_ALERT ? `<div class="alert" role="status" style="--c:${p.bd[2]}"><b>ฝุ่น PM2.5 ${Math.round(p.v25)} µg/m³</b> · ${p.bd[1]}</div>` : ""; }
+/* 48 hourly bars (today + tomorrow) from the model; tap/hover a bar for its value */
+let pmSeries = [];
+function pmPanel(now){
+  const h = NET.aq.data && NET.aq.data.hourly; pmSeries = [];
+  if (!h) return `<div id="pmMore" class="pmmore${pmOpen?" open":""}"><div><p class="muted">ยังไม่มีข้อมูลรายชั่วโมง</p></div></div>`;
+  const today = key(bkk(now));
+  h.time.forEach((t,i) => { const v = h.pm2_5[i]; if (v!=null) pmSeries.push({ i, t, v, day: t.slice(0,10)===today ? "วันนี้" : "พรุ่งนี้" }); });
+  if (!pmSeries.length) return `<div id="pmMore" class="pmmore${pmOpen?" open":""}"><div><p class="muted">ไม่มีค่ารายชั่วโมง</p></div></div>`;
+  const W = 336, H = 96, bw = W/h.time.length, mx = Math.max(50, ...pmSeries.map(x=>x.v)), nowI = h.time.indexOf(`${today}T${pad(bkk(now).min/60|0)}:00`);
+  const bars = pmSeries.map(x => { const hh = Math.max(2, x.v/mx*H), bd = PM_BANDS.find(b => x.v <= b[0]);
+    return `<rect x="${(x.i*bw+.5).toFixed(1)}" y="${(H-hh).toFixed(1)}" width="${(bw-1).toFixed(1)}" height="${hh.toFixed(1)}" rx="1.5" fill="${bd[2]}" opacity="${x.i===nowI?1:.72}"/>`
+         + `<rect class="pmhit" data-i="${pmSeries.indexOf(x)}" x="${(x.i*bw).toFixed(1)}" y="0" width="${bw.toFixed(1)}" height="${H}" fill="transparent"/>`; }).join("");
+  const guide = [15,25,37.5].filter(g => g < mx).map(g => `<line x1="0" x2="${W}" y1="${(H-g/mx*H).toFixed(1)}" y2="${(H-g/mx*H).toFixed(1)}" class="pmg"/>`).join("");
+  const ticks = [0,12,24,36].filter(i => i < h.time.length).map(i => `<text x="${(i*bw).toFixed(1)}" y="${H+14}" class="pmt">${h.time[i].slice(11,16)}</text>`).join("");
+  const peak = pmSeries.reduce((a,b) => b.v > a.v ? b : a);
+  return `<div id="pmMore" class="pmmore${pmOpen?" open":""}"><div>
+    <p class="pmhead"><b>PM2.5 รายชั่วโมง</b> <span class="muted">วันนี้ · พรุ่งนี้ (µg/m³)</span></p>
+    <svg viewBox="0 0 ${W} ${H+20}" class="pmsvg" role="img" aria-label="PM2.5 รายชั่วโมง วันนี้และพรุ่งนี้ สูงสุด ${Math.round(peak.v)} เวลา ${peak.t.slice(11,16)}">${guide}${bars}${ticks}</svg>
+    <p class="pmread num" id="pmRead" aria-live="polite">${pmReadTxt(peak, true)}</p></div></div>`; }
+function pmReadTxt(x, isPeak){ const bd = PM_BANDS.find(b => x.v <= b[0]); return `${isPeak?"สูงสุด · ":""}${x.day} ${x.t.slice(11,16)} · PM2.5 ${Math.round(x.v)} · <i class="dot" style="background:${bd[2]}"></i>${bd[1]}`; }
+function pmPick(ev){ const r = ev.target.closest && ev.target.closest(".pmhit"); if (!r) return; const x = pmSeries[+r.dataset.i]; if (x) el("pmRead").innerHTML = pmReadTxt(x, false); }
+function togglePm(){ pmOpen = !pmOpen; const m = el("pmMore"), c = document.querySelector('.sum[data-id="pm"]');
+  if (m) m.classList.toggle("open", pmOpen); if (c) { c.setAttribute("aria-expanded", pmOpen); const v = c.querySelector(".chev"); if (v) v.classList.toggle("up", pmOpen); } }
+el("summary").addEventListener("click", ev => { if (ev.target.closest(".pmhit")) { pmPick(ev); return; } if (ev.target.closest('.sum[data-id="pm"]')) togglePm(); });
+el("summary").addEventListener("pointermove", pmPick);
+el("summary").addEventListener("keydown", ev => { if ((ev.key==="Enter"||ev.key===" ") && ev.target.matches && ev.target.matches('.sum[data-id="pm"]')) { ev.preventDefault(); togglePm(); } });
 
+/* hero tint follows the computed sun phase (decorative; from sunrise/sunset calculation only) */
+function heroGlow(now, s){ const T = (a,b) => a!=null && b!=null && now>=a && now<b; let c = "rgba(96,110,220,.20)";           // night
+  if (T(s.dawn6, s.sunrise)) c = "rgba(236,140,160,.26)";
+  else if (T(s.sunrise, s.goldenMorningEnd)) c = "rgba(246,193,119,.30)";
+  else if (T(s.goldenMorningEnd, s.goldenEveningStart)) c = "rgba(90,170,240,.20)";
+  else if (T(s.goldenEveningStart, s.sunset)) c = "rgba(246,170,100,.32)";
+  else if (T(s.sunset, s.dusk6)) c = "rgba(157,123,176,.28)";
+  document.documentElement.style.setProperty("--glow", c); }
 /* clock */
 let lastMinute = -1;
 function tick(){
@@ -688,9 +782,11 @@ function applyTheme(t){ if(t) root.setAttribute("data-theme",t); else root.remov
 try{ applyTheme(localStorage.getItem("bco-theme")); }catch(e){}
 el("themeBtn").addEventListener("click",()=>{
   const dark = root.getAttribute("data-theme")==="dark" || (!root.getAttribute("data-theme") && matchMedia("(prefers-color-scheme:dark)").matches);
-  const next = dark ? "light" : "dark"; applyTheme(next);
+  const next = dark ? "light" : "dark"; root.classList.add("tt"); applyTheme(next); setTimeout(()=>root.classList.remove("tt"),400);
   try{ localStorage.setItem("bco-theme", next); }catch(e){}
 });
+
+setTimeout(() => document.body.classList.remove("intro"), 1800);
 </script>
 </body>
 </html>
