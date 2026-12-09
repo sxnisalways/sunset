@@ -197,6 +197,22 @@ details.more{border-top:0}
 .dlabel:focus-within,.dbtn:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,16px);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:.88rem;opacity:0;pointer-events:none;transition:opacity .25s ease,transform .25s ease;z-index:20;max-width:90vw;text-align:center}
 .toast.show{opacity:1;transform:translate(-50%,0)}
+
+.placesel select{font:inherit;color:inherit;background:transparent;border:0;padding:2px 22px 2px 0;margin:0;appearance:none;-webkit-appearance:none;cursor:pointer;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 9px) 55%,calc(100% - 4px) 55%;background-size:5px 5px;background-repeat:no-repeat;border-bottom:1px dashed var(--line)}
+.placesel select:focus-visible{outline:2px solid var(--teal);outline-offset:3px;border-radius:4px}
+.runscroll{overflow-x:auto;-webkit-overflow-scrolling:touch;background:var(--surface);border:1px solid var(--line);border-radius:20px;scrollbar-width:thin}
+.runtbl{border-collapse:separate;border-spacing:0;font-size:.84rem;min-width:100%}
+.runtbl th,.runtbl td{padding:9px 8px;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+.runtbl thead th{color:var(--ink-3);font-weight:500;font-size:.78rem;vertical-align:bottom}.runtbl thead th small{display:block;font-size:.62rem;font-weight:400}
+.runtbl thead th.cur{color:var(--ink);font-weight:700}
+.runtbl tbody th{position:sticky;left:0;z-index:1;text-align:left;background:var(--surface);color:var(--ink-3);font-weight:500;padding-left:14px;padding-right:12px;border-right:1px solid var(--line)}
+.runtbl thead th:first-child{position:sticky;left:0;background:var(--surface);z-index:1}
+.runtbl tbody tr+tr td,.runtbl tbody tr+tr th{border-top:1px solid var(--line)}
+.runtbl .nt{background:rgba(120,130,150,.14)}.runtbl td.ok{background:rgba(46,160,120,.22);font-weight:600}
+.runtbl .nd{border-left:2px solid var(--line)}
+.runnote{margin:10px 2px 0;font-size:.78rem}.sw{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}.sw.ok{background:rgba(46,160,120,.45)}.sw.nt{background:rgba(120,130,150,.35);margin-left:4px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.pmok{fill:rgb(46,160,120);opacity:.16}
 /* ---- life: motion, tint, pm panel (all off under reduced-motion) ---- */
 body{position:relative}
 body::before{content:"";position:absolute;top:0;left:0;right:0;height:380px;z-index:-1;pointer-events:none;background:radial-gradient(90% 100% at 100% 0%,var(--glow,transparent),transparent 70%)}
@@ -256,7 +272,7 @@ body.intro main>section:nth-of-type(4){animation-delay:.21s}body.intro main>sect
       <div>
         <p class="date" id="date">—</p>
         <p class="clock num" id="clock" aria-label="เวลาปัจจุบัน">--:--<small>--</small></p>
-        <p class="place">วงเวียนบางแสน · ชลบุรี</p>
+        <label class="place placesel"><select id="place" aria-label="เลือกสถานที่"></select></label>
       </div>
       <div class="next" id="next"></div>
     </section>
@@ -283,6 +299,11 @@ body.intro main>section:nth-of-type(4){animation-delay:.21s}body.intro main>sect
       <h2 id="h-sky">ท้องฟ้าตอนพระอาทิตย์ตก</h2>
       <p class="sub">จากเมฆแต่ละชั้น ณ เวลาตก · คะแนนเป็นกฎของแอปเอง ยังไม่ตรวจกับภาพจริง</p>
       <div class="skydays" id="skyBody"></div>
+    </section>
+
+    <section class="block" aria-labelledby="h-run">
+      <h2 id="h-run">ออกวิ่ง · 24 ชม.ข้างหน้า</h2>
+      <div id="runBody"></div>
     </section>
 
     
@@ -320,10 +341,12 @@ body.intro main>section:nth-of-type(4){animation-delay:.21s}body.intro main>sect
         <li>ข้างขึ้น/ข้างแรม = ดวงจันทร์กำลังสว่างขึ้น/น้อยลง ไม่ใช่วันขึ้น-แรมค่ำตามปฏิทินจันทรคติ</li>
         <li>ข้อมูลน้ำมีเฉพาะปี 2569–2570 (ค.ศ. 2026–2027) ต้นปี 2569/ปลายปี 2570 มีจุดข้างเคียงไม่ครบ</li>
         <li>ปี 2570 กรมฯ ให้ค่ารายชั่วโมง (ละเอียด 0.1 ม.) ไม่ได้ให้เวลาน้ำขึ้น/ลงตรงๆ — แอปคำนวณเวลาและระดับสูงสุด/ต่ำสุดเอง ทดสอบกับข้อมูลปี 2569 จำลอง คลาดเวลาเฉลี่ย ~10 นาที สูงสุด ~56 นาที ส่วนที่เปลี่ยนน้อยกว่า ~0.2 ม. ถูกตัดทิ้ง</li>
+        <li>เลือกสถานที่ได้ 3 แห่ง (บางแสน/จันทบุรี/กรุงเทพฯ) พระอาทิตย์ จันทร์ เมฆ ฝุ่น คำนวณ/ดึงตามพิกัด แต่ตารางน้ำมีเฉพาะสถานีเกาะสีชัง จังหวัดอื่นจึงไม่แสดงน้ำขึ้นลง (ไม่เดาค่า)</li>
+        <li>ตาราง "ออกวิ่ง": ค่าความรู้สึกร้อน ความชื้น UV โอกาสฝน PM2.5 เป็นผลแบบจำลองจาก Open-Meteo ไม่ใช่เครื่องวัด · "ฟ้ามืด" = ก่อน/หลังแสงพลบพลเรือน (ดวงอาทิตย์ต่ำกว่าขอบฟ้า 6°) คำนวณเอง · ไฮไลต์ PM2.5 ≤ 25 เป็นเส้นแบ่งที่ผมเลือกเอง ไม่ใช่คำแนะนำทางการแพทย์</li>
         <li>ค่าฝุ่น PM เป็นผลแบบจำลอง CAMS (ความละเอียดราว 45 กม. ในไทย) ไม่ใช่ค่าจากเครื่องวัดที่บางแสน อาจต่างจากแอปสถานีตรวจวัดมาก · ระดับสี/ชื่อใช้เกณฑ์ PM2.5 เฉลี่ย 24 ชม. ของกรมควบคุมมลพิษ (มีผล 1 มิ.ย. 2566) แต่ค่าที่แสดงเป็นรายชั่วโมง จึงใช้เป็นแนวทางคร่าวๆ</li>
         <li>ใช้ Open-Meteo ฟรีเพื่อส่วนตัว ไม่แสวงหากำไร ไม่มีโฆษณา · ข้อมูลแสดงตามที่ได้รับ แปลงเฉพาะรูปแบบ · <a href="https://open-meteo.com/en/licence">สัญญาอนุญาต CC BY 4.0</a></li>
       </ul>
-      <p class="muted" style="margin-top:14px">จุดอ้างอิง: วงเวียนบางแสน ≈ 13.2838°N, 100.9157°E (ถอดจาก Plus Code 7WM8+G7F) · ส่วนที่ไม่มีข้อมูลแสดงเป็น “ไม่มีข้อมูล” ไม่มีการสร้างค่าขึ้นเอง</p>
+      <p class="muted" style="margin-top:14px">จุดอ้างอิง: บางแสน = วงเวียนบางแสน ≈ 13.2838°N, 100.9157°E (ถอดจาก Plus Code 7WM8+G7F) · จันทบุรี ≈ 12.6114°N, 102.1039°E · กรุงเทพฯ ≈ 13.7563°N, 100.5018°E (พิกัดตัวเมืองโดยประมาณ) · ส่วนที่ไม่มีข้อมูลแสดงเป็น “ไม่มีข้อมูล” ไม่มีการสร้างค่าขึ้นเอง</p>
     </details>
   </main>
   <p class="credit">ข้อมูลเมฆและฝุ่น: <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0) · ฝุ่นอ้างอิงแบบจำลอง CAMS ไม่ใช่เครื่องวัด</p>
@@ -489,7 +512,13 @@ const Moon2 = (() => {
 <script>
 "use strict";
 const TZ = "Asia/Bangkok", BKK = 7 * 3600000, DAYMS = 86400000;
-const LOCATION = { name: "วงเวียนบางแสน", lat: 13.2838, lon: 100.9157 };
+const PLACES = {
+  bangsaen:    { id:"bangsaen",    label:"วงเวียนบางแสน · ชลบุรี", name:"บางแสน",   lat:13.2838, lon:100.9157, tide:true  },
+  chanthaburi: { id:"chanthaburi", label:"จันทบุรี · ตัวเมือง",     name:"จันทบุรี", lat:12.6114, lon:102.1039, tide:false },
+  bangkok:     { id:"bangkok",     label:"กรุงเทพฯ · ตัวเมือง",     name:"กรุงเทพฯ", lat:13.7563, lon:100.5018, tide:false },
+};
+let PLACE = PLACES.bangsaen, LOCATION = PLACE;
+try{ const sv = localStorage.getItem("bco-place"); if (sv && PLACES[sv]) PLACE = LOCATION = PLACES[sv]; }catch(e){}
 const state = {
   sun:     { title:"พระอาทิตย์", color:"var(--sun)",  status:"live",    source:"คำนวณในเครื่อง (สูตร NOAA/Meeus)", kind:"คำนวณ" },
   tide:    { title:"น้ำขึ้นน้ำลง", color:"var(--teal)", status:"live",    source:"กรมอุทกศาสตร์ กองทัพเรือ สถานีเกาะสีชัง ตารางปี 2569 (รายจุด) และ 2570 (รายชั่วโมง)", kind:"พยากรณ์" },
@@ -516,7 +545,7 @@ const durTxt = min => { min = Math.round(min); const h = Math.floor(min/60), m =
 const TIDE = JSON.parse(el("tide-data").textContent);
 const YEARS_TXT = TIDE.years.map(y=>y+543).join(" และ ");
 const tideEst = ms => !!TIDE.est[String(new Date(ms+BKK).getUTCFullYear())];
-const EV = [];
+let EV = [];
 Object.keys(TIDE.events).sort().forEach(k => {
   const [y,m,d] = k.split("-").map(Number);
   TIDE.events[k].forEach(([t,h]) => { const [H,M] = t.split(":").map(Number); EV.push({ t: Date.UTC(y,m-1,d,H,M)-BKK, h, k }); });
@@ -524,11 +553,13 @@ Object.keys(TIDE.events).sort().forEach(k => {
 EV.sort((a,b)=>a.t-b.t);
 EV.forEach((e,i)=>{ const p = EV[i-1], n = EV[i+1]; e.kind = null;
   if (p && n) { if (e.h>=p.h && e.h>=n.h && (e.h>p.h||e.h>n.h)) e.kind="H"; else if (e.h<=p.h && e.h<=n.h && (e.h<p.h||e.h<n.h)) e.kind="L"; } });
+const EVALL = EV.slice();
+if (!PLACE.tide) EV = [];
 function evIndexAtOrBefore(ms){ let lo=0, hi=EV.length-1, r=-1; while(lo<=hi){ const m=(lo+hi)>>1; if(EV[m].t<=ms){r=m;lo=m+1}else hi=m-1; } return r; }
 /* height between listed turning points: cosine ease (estimate; the listed points themselves are official) */
 /* year with hourly table (2570): Catmull-Rom through the official hourly values; otherwise cosine between turning points */
 const HR = TIDE.hourly ? (()=>{ const [y,m,d]=TIDE.hourly.start.split("-").map(Number); return { t0: Date.UTC(y,m-1,d)-BKK, v: TIDE.hourly.v }; })() : null;
-function tideHourlyAt(ms){ if(!HR) return null; const x=(ms-HR.t0)/3600000, n=HR.v.length; if(x<1||x>=n-2) return null;
+function tideHourlyAt(ms){ if(!HR || !PLACE.tide) return null; const x=(ms-HR.t0)/3600000, n=HR.v.length; if(x<1||x>=n-2) return null;
   const i=Math.floor(x), f=x-i, p0=HR.v[i-1], p1=HR.v[i], p2=HR.v[i+1], p3=HR.v[i+2];
   return p1 + 0.5*f*(p2-p0 + f*(2*p0-5*p1+4*p2-p3 + f*(3*(p1-p2)+p3-p0))); }
 function levelAt(ms){ const hv = tideHourlyAt(ms); if (hv!=null) return hv; const i = evIndexAtOrBefore(ms); if (i<0 || i>=EV.length-1) return null; const a=EV[i], b=EV[i+1];
@@ -592,7 +623,7 @@ function renderData(now){
     row("ขึ้น", s.sunrise?hhmm(s.sunrise):"—")+row("ตก", s.sunset?hhmm(s.sunset):"—")+row("กลางวัน", s.dayLenMin?`${Math.floor(s.dayLenMin/60)} ชม. ${Math.round(s.dayLenMin%60)} น.`:"—"), "", !nextSun);
   const dEv = viewing ? EV.filter(e=>e.kind && e.t>=view && e.t<view+DAYMS) : [], dHi = dEv.filter(e=>e.kind==="H").sort((x,y)=>y.h-x.h)[0], dLo = dEv.filter(e=>e.kind==="L").sort((x,y)=>x.h-y.h)[0];
   const fmtE = e => e ? `${hhmm(e.t)} · ${e.h.toFixed(2)}` : "—";
-  const tideCard = viewing ? ( dEv.length ? card("tide", `<span class="num rng">${(dLo?dLo.h:dHi.h).toFixed(2)}–${(dHi?dHi.h:dLo.h).toFixed(2)}<small>ม.</small></span>`, "ช่วงน้ำของวัน", row("สูงสุด", fmtE(dHi))+row("ต่ำสุด", fmtE(dLo)), tideEst(vnow) ? "เกาะสีชัง · ประมาณ ±30 นาที" : "สถานีเกาะสีชัง", false)
+  const tideCard = !PLACE.tide ? card("tide", "ไม่มีข้อมูล", "", row("สูงถัดไป","—")+row("ต่ำถัดไป","—"), `ยังไม่มีตารางน้ำของ${PLACE.name}`, true) : viewing ? ( dEv.length ? card("tide", `<span class="num rng">${(dLo?dLo.h:dHi.h).toFixed(2)}–${(dHi?dHi.h:dLo.h).toFixed(2)}<small>ม.</small></span>`, "ช่วงน้ำของวัน", row("สูงสุด", fmtE(dHi))+row("ต่ำสุด", fmtE(dLo)), tideEst(vnow) ? "เกาะสีชัง · ประมาณ ±30 นาที" : "สถานีเกาะสีชัง", false)
       : card("tide", "ไม่มีข้อมูล", "", row("สูงสุด","—")+row("ต่ำสุด","—"), "ไม่มีตารางน้ำ (มีเฉพาะปี "+YEARS_TXT+")", true) ) : card("tide", cur!=null ? `≈<span class="num">${cur.toFixed(2)}</span> ม.` : "ไม่มีข้อมูล", cur!=null && trend ? (trend.kind==="H"?"กำลังขึ้น":"กำลังลง") : "",
     row("สูงถัดไป", cur!=null&&nh?`${hhmm(nh.t)} · ${nh.h.toFixed(2)}`:"—")+row("ต่ำถัดไป", cur!=null&&nl?`${hhmm(nl.t)} · ${nl.h.toFixed(2)}`:"—"),
     cur!=null ? (tideEst(now) ? "เกาะสีชัง · ประมาณ ±30 นาที" : "สถานีเกาะสีชัง") : (tideDay ? "อยู่นอกช่วงจุดอ้างอิงของตาราง" : "ไม่มีตารางน้ำ (มีเฉพาะปี "+YEARS_TXT+")"), cur==null);
@@ -604,7 +635,8 @@ function renderData(now){
   renderAlert(now); heroGlow(now, sunFor(bkk(now)));
   renderTimeline(viewing ? null : now, b, s);
   renderChart(now, b);
-  document.querySelector('[aria-labelledby="h-sky"]').hidden = viewing; if (!viewing) renderSky(now);
+  document.querySelector('[aria-labelledby="h-tide"]').hidden = !PLACE.tide;
+  document.querySelector('[aria-labelledby="h-sky"]').hidden = viewing; document.querySelector('[aria-labelledby="h-run"]').hidden = viewing; if (!viewing) { renderSky(now); renderRun(now); }
   el("h-tide").textContent = viewing ? "ระดับน้ำ · "+dShort.format(vnow) : "ระดับน้ำวันนี้";
   el("h-tl").textContent = viewing ? "ไทม์ไลน์ · "+dShort.format(vnow) : "ไทม์ไลน์วันนี้";
   updateDayBar(now);
@@ -623,7 +655,7 @@ function renderTimeline(now, b, s){
   const ds = dayStart(b), ev = EV.filter(e=>e.kind && e.t>=ds && e.t<ds+DAYMS);
   el("tideDots").innerHTML = ev.map(e=>`<span class="td ${e.kind}" style="left:${pct(e.t,b)}%" title="${e.kind==="H"?"น้ำขึ้น":"น้ำลง"} ${hhmm(e.t)} ${e.h.toFixed(2)} ม."></span>`).join("");
   const sn = sunFor(addDays(b,1));
-  el("tlnote").textContent = "ส้มอ่อน = กลางวัน · เข้ม = golden hour" + (s.goldenEveningStart ? ` ${hhmm(s.goldenEveningStart)}–${hhmm(s.sunset)}` : "") + " · จุดทึบ = น้ำขึ้น โปร่ง = น้ำลง" + (s.dusk18&&sn.dawn18 ? ` · ฟ้ามืดสนิท ${hhmm(s.dusk18)}–${hhmm(sn.dawn18)}` : "");
+  el("tlnote").textContent = "ส้มอ่อน = กลางวัน · เข้ม = golden hour" + (s.goldenEveningStart ? ` ${hhmm(s.goldenEveningStart)}–${hhmm(s.sunset)}` : "") + (PLACE.tide ? " · จุดทึบ = น้ำขึ้น โปร่ง = น้ำลง" : "") + (s.dusk18&&sn.dawn18 ? ` · ฟ้ามืดสนิท ${hhmm(s.dusk18)}–${hhmm(sn.dawn18)}` : "");
 }
 /* chart */
 const CH = { x0:56, x1:704, y0:26, y1:200, W:720 };
@@ -684,8 +716,8 @@ function renderSources(){
 }
 
 /* ---------- sky / clouds (Open-Meteo forecast, fetched in the browser) ---------- */
-const URL_WX = `https://api.open-meteo.com/v1/forecast?latitude=${LOCATION.lat}&longitude=${LOCATION.lon}&timezone=Asia%2FBangkok&forecast_days=3&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation_probability`;
-const URL_AQ = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${LOCATION.lat}&longitude=${LOCATION.lon}&timezone=Asia%2FBangkok&forecast_days=2&hourly=pm2_5,pm10`;
+const urlWx = () => `https://api.open-meteo.com/v1/forecast?latitude=${LOCATION.lat}&longitude=${LOCATION.lon}&timezone=Asia%2FBangkok&forecast_days=3&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation_probability,apparent_temperature,relative_humidity_2m,uv_index`;
+const urlAq = () => `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${LOCATION.lat}&longitude=${LOCATION.lon}&timezone=Asia%2FBangkok&forecast_days=2&hourly=pm2_5,pm10`;
 const NET = { wx:{status:"loading"}, aq:{status:"loading"} };
 const REFRESH = 30*60e3;
 function errMsg(e){ if (e && e.name==="AbortError") return "หมดเวลา (10 วินาที)"; if (e instanceof TypeError) return "เชื่อมต่อไม่ได้ (ออฟไลน์ / ถูกบล็อก / CORS)"; return (e && e.message) || "ไม่ทราบสาเหตุ"; }
@@ -697,9 +729,10 @@ async function fetchJson(url, needKey){
   if (!j || !j.hourly || !Array.isArray(j.hourly.time) || !Array.isArray(j.hourly[needKey])) throw new Error("รูปแบบข้อมูลไม่ตรงที่คาดไว้");
   return j; }
 async function load(){
-  await Promise.all([[URL_WX,"cloud_cover_low","wx"],[URL_AQ,"pm2_5","aq"]].map(async ([u,k,n]) => {
-    try{ NET[n] = { status:"ok", data: await fetchJson(u,k), fetchedAt:Date.now() }; }
-    catch(e){ NET[n] = { status:"error", err:errMsg(e) }; } }));
+  const myPlace = PLACE.id;
+  await Promise.all([[urlWx(),"cloud_cover_low","wx"],[urlAq(),"pm2_5","aq"]].map(async ([u,k,n]) => {
+    try{ const d = await fetchJson(u,k); if (myPlace === PLACE.id) NET[n] = { status:"ok", data: d, fetchedAt:Date.now() }; }
+    catch(e){ if (myPlace === PLACE.id) NET[n] = { status:"error", err:errMsg(e) }; } }));
   renderData(Date.now());
 }
 const fx = (v,n) => v==null||isNaN(v) ? "—" : Number(v).toFixed(n);
@@ -755,6 +788,26 @@ function renderSky(now){
       <p class="muted">${skyReason(k.low,k.mid,k.high)}${k.rain!=null&&k.rain>=30?` · โอกาสฝน ${Math.round(k.rain)}%`:""}</p>
       <div class="lyrs">${bar("เมฆสูง",k.high,"hi")}${bar("เมฆกลาง",k.mid,"mid")}${bar("เมฆต่ำ",k.low,"lo")}</div>${cloudHours(now, d.sunset)}</div>`;
 }
+/* running strip: next 24 h, model values as returned (nothing derived except the night shading from computed twilight) */
+function renderRun(now){
+  const wx = NET.wx.data && NET.wx.data.hourly, aq = NET.aq.data && NET.aq.data.hourly, box = el("runBody");
+  if (!wx && !aq) { box.innerHTML = `<p class="muted">${NET.wx.status==="loading"&&NET.aq.status==="loading" ? "กำลังดึงข้อมูล…" : "ไม่มีข้อมูล (ดูข้อมูลและข้อจำกัด)"}</p>`; return; }
+  const at = (h, name, i) => (h && Array.isArray(h[name]) && i>=0 && h[name][i]!=null) ? h[name][i] : null;
+  const t0 = Math.floor(now/3600000)*3600000, today = key(bkk(now)), cols = [];
+  for (let k = 0; k < 24; k++) { const t = t0 + k*3600000, b = bkk(t), hr = Math.floor(b.min/60), ts = `${key(b)}T${pad(hr)}:00`, sn = sunFor(b), mid = t + 1800000;
+    const iw = wx ? wx.time.indexOf(ts) : -1, ia = aq ? aq.time.indexOf(ts) : -1;
+    cols.push({ hr, newDay: hr===0 && k>0, night: (sn.dawn6 && mid < sn.dawn6) || (sn.dusk6 && mid > sn.dusk6),
+      pm: at(aq,"pm2_5",ia), ft: at(wx,"apparent_temperature",iw), rh: at(wx,"relative_humidity_2m",iw), uv: at(wx,"uv_index",iw), rain: at(wx,"precipitation_probability",iw) }); }
+  const f0 = v => v==null ? "—" : Math.round(v), f1 = v => v==null ? "—" : (Math.round(v*10)/10).toString();
+  const cell = (c, v, cls) => `<td class="${c.night?"nt ":""}${c.newDay?"nd ":""}${cls||""}">${v}</td>`;
+  const row = (label, fn, cls) => `<tr><th scope="row">${label}</th>${cols.map(c => cell(c, fn(c), cls && cls(c))).join("")}</tr>`;
+  box.innerHTML = `<div class="runscroll" tabindex="0" role="region" aria-label="สภาพอากาศรายชั่วโมงสำหรับวิ่ง เลื่อนดูได้">
+    <table class="runtbl"><thead><tr><th scope="col"><span class="sr">ชั่วโมง</span></th>${cols.map((c,i) => `<th scope="col" class="${c.night?"nt ":""}${c.newDay?"nd ":""}${i===0?"cur":""}">${pad(c.hr)}${c.newDay?"<small>พรุ่งนี้</small>":i===0?"<small>ตอนนี้</small>":""}</th>`).join("")}</tr></thead><tbody>
+    ${row("PM2.5 µg/m³", c => f0(c.pm), c => c.pm!=null && c.pm<=25 ? "ok" : "")}
+    ${row("รู้สึก °C", c => f0(c.ft))}${row("ชื้น %", c => f0(c.rh))}${row("UV", c => f1(c.uv))}${row("ฝน %", c => f0(c.rain))}
+    </tbody></table></div>
+    <p class="muted runnote"><i class="sw ok"></i>PM2.5 ≤ 25 · <i class="sw nt"></i>ฟ้ามืด · ค่าแบบจำลอง</p>`;
+}
 /* PM: Thai PCD bands for PM2.5 (24-h standard, in force 1 Jun 2023). Model value is hourly, so bands are a rough guide only. */
 const PM_BANDS = [[15,"ดีมาก","#3b9ae1"],[25,"ดี","#3fb36b"],[37.5,"ปานกลาง","#e0b000"],[75,"เริ่มมีผลต่อสุขภาพ","#f08a24"],[Infinity,"มีผลต่อสุขภาพ","#e5484d"]];
 function pmNow(now){ const n = NET.aq, h = n.data && n.data.hourly; if (!h) return null; const v25 = hourlyAt(h,"pm2_5",now); if (v25==null) return null;
@@ -775,6 +828,7 @@ function pmPanel(now){
   h.time.forEach((t,i) => { const v = h.pm2_5[i]; if (v!=null) pmSeries.push({ i, t, v, day: t.slice(0,10)===today ? "วันนี้" : "พรุ่งนี้" }); });
   if (!pmSeries.length) return `<div id="pmMore" class="pmmore${pmOpen?" open":""}"><div><p class="muted">ไม่มีค่ารายชั่วโมง</p></div></div>`;
   const W = 336, H = 96, bw = W/h.time.length, mx = Math.max(50, ...pmSeries.map(x=>x.v)), nowI = h.time.indexOf(`${today}T${pad(bkk(now).min/60|0)}:00`);
+  const okBg = pmSeries.filter(x => x.v <= 25).map(x => `<rect class="pmok" x="${(x.i*bw).toFixed(1)}" y="0" width="${bw.toFixed(1)}" height="${H}"/>`).join("");
   const bars = pmSeries.map(x => { const hh = Math.max(2, x.v/mx*H), bd = PM_BANDS.find(b => x.v <= b[0]);
     return `<rect x="${(x.i*bw+.5).toFixed(1)}" y="${(H-hh).toFixed(1)}" width="${(bw-1).toFixed(1)}" height="${hh.toFixed(1)}" rx="1.5" fill="${bd[2]}" opacity="${x.i===nowI?1:.72}"/>`
          + `<rect class="pmhit" data-i="${pmSeries.indexOf(x)}" x="${(x.i*bw).toFixed(1)}" y="0" width="${bw.toFixed(1)}" height="${H}" fill="transparent"/>`; }).join("");
@@ -782,8 +836,8 @@ function pmPanel(now){
   const ticks = [0,12,24,36].filter(i => i < h.time.length).map(i => `<text x="${(i*bw).toFixed(1)}" y="${H+14}" class="pmt">${h.time[i].slice(11,16)}</text>`).join("");
   const peak = pmSeries.reduce((a,b) => b.v > a.v ? b : a);
   return `<div id="pmMore" class="pmmore${pmOpen?" open":""}"><div>
-    <p class="pmhead"><b>PM2.5 รายชั่วโมง</b> <span class="muted">วันนี้ · พรุ่งนี้ (µg/m³)</span></p>
-    <svg viewBox="0 0 ${W} ${H+20}" class="pmsvg" role="img" aria-label="PM2.5 รายชั่วโมง วันนี้และพรุ่งนี้ สูงสุด ${Math.round(peak.v)} เวลา ${peak.t.slice(11,16)}">${guide}${bars}${ticks}</svg>
+    <p class="pmhead"><b>PM2.5 รายชั่วโมง</b> <span class="muted">วันนี้ · พรุ่งนี้ (µg/m³) · แถบเขียว = ≤25</span></p>
+    <svg viewBox="0 0 ${W} ${H+20}" class="pmsvg" role="img" aria-label="PM2.5 รายชั่วโมง วันนี้และพรุ่งนี้ สูงสุด ${Math.round(peak.v)} เวลา ${peak.t.slice(11,16)}">${okBg}${guide}${bars}${ticks}</svg>
     <p class="pmread num" id="pmRead" aria-live="polite">${pmReadTxt(peak, true)}</p></div></div>`; }
 function pmReadTxt(x, isPeak){ const bd = PM_BANDS.find(b => x.v <= b[0]); return `${isPeak?"สูงสุด · ":""}${x.day} ${x.t.slice(11,16)} · PM2.5 ${Math.round(x.v)} · <i class="dot" style="background:${bd[2]}"></i>${bd[1]}`; }
 function pmPick(ev){ const r = ev.target.closest && ev.target.closest(".pmhit"); if (!r) return; const x = pmSeries[+r.dataset.i]; if (x) el("pmRead").innerHTML = pmReadTxt(x, false); }
@@ -802,6 +856,12 @@ function heroGlow(now, s){ const T = (a,b) => a!=null && b!=null && now>=a && no
   else if (T(s.sunset, s.dusk6)) c = "rgba(157,123,176,.28)";
   document.documentElement.style.setProperty("--glow", c); }
 /* clock */
+function setPlace(id){ if (!PLACES[id]) return; PLACE = LOCATION = PLACES[id]; try{ localStorage.setItem("bco-place", id); }catch(e){}
+  [sunCache, moonCache].forEach(c => Object.keys(c).forEach(k => delete c[k]));
+  EV = PLACE.tide ? EVALL : []; NET.wx = { status:"loading" }; NET.aq = { status:"loading" }; skyAnimated = false;
+  el("place").value = id; renderData(Date.now()); load(); }
+(function(){ const sel = el("place"); sel.innerHTML = Object.values(PLACES).map(p => `<option value="${p.id}">${p.label}</option>`).join(""); sel.value = PLACE.id;
+  sel.addEventListener("change", () => setPlace(sel.value)); })();
 /* day picker, share, refresh */
 const ymd = b => `${b.y}-${pad(b.m)}-${pad(b.d)}`;
 function updateDayBar(now){ const { today, viewing, vnow } = viewState(now), cur = viewing ? view : today;
@@ -817,7 +877,7 @@ el("dIn").addEventListener("change", ev => { const m = /^(\d{4})-(\d{2})-(\d{2})
 el("dIn").addEventListener("click", ev => { try{ ev.target.showPicker && ev.target.showPicker(); }catch(e){} });
 let toastT; function toast(msg){ const t = el("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 2400); }
 function summaryText(now){ const { viewing, vnow } = viewState(now), b = bkk(vnow), s = sunFor(b), L = [];
-  L.push(`${LOCATION.name} · ${fmtShortY.format(vnow)}`);
+  L.push(`${PLACE.name} · ${fmtShortY.format(vnow)}`);
   if (s.sunrise && s.sunset) L.push(`พระอาทิตย์ ขึ้น ${hhmm(s.sunrise)} · ตก ${hhmm(s.sunset)}` + (s.goldenEveningStart ? ` · golden hour ${hhmm(s.goldenEveningStart)}` : ""));
   if (!viewing) { const k = skyFor(0, s.sunset); if (k) L.push(`ท้องฟ้าตอนตก ${stars(k.sc)} ${SKY_LABEL[k.sc]} (ประมาณการ)`);
     const p = pmNow(now); if (p) L.push(`PM2.5 ${Math.round(p.v25)} µg/m³ · ${p.bd[1]} (แบบจำลอง)`); }
