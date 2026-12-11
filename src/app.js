@@ -1,16 +1,55 @@
 "use strict";
 const TZ = "Asia/Bangkok", BKK = 7 * 3600000, DAYMS = 86400000;
-/* the only place is "here" (GPS). Last fix kept in this device's localStorage, rounded to 0.01 deg (~1 km). */
-const HERE = { id:"here", lat:null, lon:null, name:"", tide:false, dist:null, fixAt:0 };
+/* Location can come from GPS ("gps") or Search/Pins ("pick"). Coords are rounded to 0.01 deg (~1 km) and kept in localStorage only. */
+const HERE = { id:"here", mode:"gps", lat:null, lon:null, name:"", tide:false, dist:null, fixAt:0 };
 let PLACE = HERE, LOCATION = HERE;
 const SICHANG = { lat:13.16, lon:100.81 }, TIDE_MAX_KM = 60;   // tide table = Ko Si Chang station; shown only when within TIDE_MAX_KM
-let GNAME = null;
-try{ const g = JSON.parse(localStorage.getItem("bco-gps") || "null"); if (g && isFinite(g.lat) && isFinite(g.lon)) { HERE.lat = g.lat; HERE.lon = g.lon; } }catch(e){}
-try{ const n = JSON.parse(localStorage.getItem("bco-gname") || "null"); if (n && n.name && n.lat===HERE.lat && n.lon===HERE.lon) { GNAME = n; HERE.name = n.name; } }catch(e){}
+let GNAME = null, PINS = [];
+const sameLoc = (a, b) => a && b && a.lat!=null && b.lat!=null && Math.abs(a.lat-b.lat)<0.005 && Math.abs(a.lon-b.lon)<0.005;
+const esc = s => String(s==null?"":s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+
+/* Verified Thai quick picks + search aliases for places GeoNames lacks in Thai */
+const TH_PLACES = [
+  { name:"บางแสน", sub:"ชลบุรี", lat:13.28, lon:100.92, q:"บางแสน bangsaen bang saen ชลบุรี chonburi", quick:true },
+  { name:"กรุงเทพฯ", sub:"กรุงเทพมหานคร", lat:13.76, lon:100.50, q:"กรุงเทพ กรุงเทพมหานคร bangkok bkk", quick:true },
+  { name:"พัทยา", sub:"ชลบุรี", lat:12.93, lon:100.88, q:"พัทยา pattaya ชลบุรี", quick:true },
+  { name:"หัวหิน", sub:"ประจวบคีรีขันธ์", lat:12.57, lon:99.96, q:"หัวหิน hua hin ประจวบคีรีขันธ์", quick:true },
+  { name:"เชียงใหม่", sub:"เชียงใหม่", lat:18.79, lon:98.98, q:"เชียงใหม่ chiang mai", quick:true },
+  { name:"ภูเก็ต", sub:"ภูเก็ต", lat:7.89, lon:98.39, q:"ภูเก็ต phuket", quick:true },
+  { name:"จันทบุรี", sub:"จันทบุรี", lat:12.61, lon:102.10, q:"จันทบุรี chanthaburi", quick:true },
+  { name:"ขอนแก่น", sub:"ขอนแก่น", lat:16.43, lon:102.83, q:"ขอนแก่น khon kaen", quick:true },
+  { name:"เกาะสีชัง", sub:"ชลบุรี", lat:13.16, lon:100.81, q:"เกาะสีชัง สีชัง ko si chang sichang ชลบุรี" },
+  { name:"สัตหีบ", sub:"ชลบุรี", lat:12.67, lon:100.90, q:"สัตหีบ sattahip ชลบุรี" },
+  { name:"เกาะสมุย", sub:"สุราษฎร์ธานี", lat:9.51, lon:100.01, q:"เกาะสมุย สมุย samui ko samui สุราษฎร์ธานี" },
+  { name:"เกาะช้าง", sub:"ตราด", lat:12.06, lon:102.33, q:"เกาะช้าง ko chang koh chang ตราด" },
+  { name:"เกาะเสม็ด", sub:"ระยอง", lat:12.56, lon:101.45, q:"เกาะเสม็ด เสม็ด samet ko samet ระยอง" },
+  { name:"หาดใหญ่", sub:"สงขลา", lat:7.01, lon:100.47, q:"หาดใหญ่ hat yai สงขลา" },
+  { name:"ระยอง", sub:"ระยอง", lat:12.68, lon:101.28, q:"ระยอง rayong" }
+];
+
+try{
+  const pl = JSON.parse(localStorage.getItem("bco-place") || "null");
+  if (pl && isFinite(pl.lat) && isFinite(pl.lon)) {
+    HERE.lat = Math.round(pl.lat*100)/100; HERE.lon = Math.round(pl.lon*100)/100;
+    HERE.mode = pl.mode==="pick" ? "pick" : "gps"; HERE.name = pl.name || "";
+  } else {
+    const g = JSON.parse(localStorage.getItem("bco-gps") || "null");
+    if (g && isFinite(g.lat) && isFinite(g.lon)) { HERE.lat = g.lat; HERE.lon = g.lon; HERE.mode = "gps"; }
+  }
+}catch(e){}
+try{
+  const n = JSON.parse(localStorage.getItem("bco-gname") || "null");
+  if (n && n.name) { GNAME = n; if (HERE.mode==="gps" && !HERE.name && sameLoc(n, HERE)) HERE.name = n.name; }
+}catch(e){}
+try{
+  const ps = JSON.parse(localStorage.getItem("bco-pins") || "[]");
+  if (Array.isArray(ps)) PINS = ps.filter(p => p && isFinite(p.lat) && isFinite(p.lon) && p.name).slice(0, 8);
+}catch(e){}
+
 const state = {
   sun:     { title:"พระอาทิตย์", color:"var(--sun)",  status:"live",    source:"คำนวณในเครื่อง (สูตร NOAA/Meeus)", kind:"คำนวณ" },
   tide:    { title:"น้ำขึ้นน้ำลง", color:"var(--teal)", status:"live",    source:"กรมอุทกศาสตร์ กองทัพเรือ สถานีเกาะสีชัง ตารางปี 2569 (รายจุด) และ 2570 (รายชั่วโมง)", kind:"พยากรณ์" },
-  wx:      { title:"อากาศ", color:"var(--sky)", status:"net", net:"wx", source:"Open-Meteo Forecast API (อุณหภูมิ ลม ความชื้น โอกาสฝน UV — แบบจำลอง)", kind:"พยากรณ์/แบบจำลอง" },
+  wx:      { title:"อากาศ", color:"var(--sky)", status:"net", net:"wx", source:"Open-Meteo Forecast API (สภาพอากาศ อุณหภูมิ ลม ความชื้น โอกาสฝน UV พยากรณ์ 7 วัน — แบบจำลอง)", kind:"พยากรณ์/แบบจำลอง" },
   pm:      { title:"ฝุ่น PM", color:"var(--ink-3)", status:"net", net:"aq", source:"Open-Meteo Air Quality API (CAMS global ~45 กม. แบบจำลอง ไม่ใช่เครื่องวัด)", kind:"พยากรณ์/แบบจำลอง" },
   sky:     { title:"ท้องฟ้าตอนตก", color:"var(--sky)", status:"net", net:"wx", source:"Open-Meteo Forecast API (เมฆรายชั้น แบบจำลอง ไม่ใช่ภาพถ่ายดาวเทียม)", kind:"พยากรณ์/แบบจำลอง" },
   moon:    { title:"ดวงจันทร์",  color:"var(--moon)", status:"live",    source:"คำนวณในเครื่อง (ตำแหน่งดวงจันทร์แบบ Schlyter)", kind:"คำนวณ" }
@@ -60,6 +99,35 @@ const sunCache = {};
 function sunFor(b){ const k = key(b); return sunCache[k] || (sunCache[k] = SunCalc2.times(b.y,b.m,b.d,LOCATION.lat,LOCATION.lon,7)); }
 function addDays(b, n){ return bkk(dayStart(b) + n*DAYMS + 12*3600000); }
 
+/* ---------- weather icons & WMO codes ---------- */
+const WX_ICONS = {
+  sun: `<svg class="wxicon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="var(--sun)" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4" fill="var(--sun)" fill-opacity=".22"/><path d="M12 2v2.5M12 19.5V22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2 12h2.5M19.5 12H22M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>`,
+  moon: `<svg class="wxicon" viewBox="0 0 24 24" aria-hidden="true" fill="var(--moon)" fill-opacity=".25" stroke="var(--moon)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14.5A7 7 0 0 1 9.5 5a7 7 0 1 0 9.5 9.5Z"/></svg>`,
+  partSun: `<svg class="wxicon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9.5" cy="9.5" r="3.2" stroke="var(--sun)" fill="var(--sun)" fill-opacity=".2"/><path d="M9.5 3.5v1.3M3.5 9.5h1.3M5.3 5.3l.9.9M13.7 5.3l-.9.9" stroke="var(--sun)"/><path d="M8 19h9a3.5 3.5 0 0 0 .4-6.98A4.8 4.8 0 0 0 8.2 13a3 3 0 0 0-.2 6Z" fill="var(--surface)" stroke="var(--ink-2)"/></svg>`,
+  partMoon: `<svg class="wxicon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M11 6.2a4.3 4.3 0 0 1-4.8 4.8 4.3 4.3 0 1 0 4.8-4.8Z" stroke="var(--moon)" fill="var(--moon)" fill-opacity=".2"/><path d="M8 19h9a3.5 3.5 0 0 0 .4-6.98A4.8 4.8 0 0 0 8.2 13a3 3 0 0 0-.2 6Z" fill="var(--surface)" stroke="var(--ink-2)"/></svg>`,
+  cloud: `<svg class="wxicon" viewBox="0 0 24 24" aria-hidden="true" fill="var(--ink-3)" fill-opacity=".18" stroke="var(--ink-2)" stroke-width="1.7" stroke-linejoin="round"><path d="M7.5 18.5h9.5a3.8 3.8 0 0 0 .4-7.58A5.2 5.2 0 0 0 7.4 12a3.3 3.3 0 0 0 .1 6.5Z"/></svg>`,
+  fog: `<svg class="wxicon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="var(--ink-3)" stroke-width="1.8" stroke-linecap="round"><path d="M4 9h16M3 13h18M5 17h14"/></svg>`,
+  rain: `<svg class="wxicon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 15h10a3.5 3.5 0 0 0 .3-6.98A4.8 4.8 0 0 0 8 9a3 3 0 0 0-1 6Z" fill="var(--sky)" fill-opacity=".16" stroke="var(--ink-2)"/><path d="M8.5 18l-1 3M12.5 18l-1 3M16.5 18l-1 3" stroke="var(--sky)"/></svg>`,
+  storm: `<svg class="wxicon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 14.5h10a3.5 3.5 0 0 0 .3-6.98A4.8 4.8 0 0 0 8 8.5a3 3 0 0 0-1 6Z" fill="var(--ink-3)" fill-opacity=".22" stroke="var(--ink-2)"/><path d="M13 15l-2.5 4h2.8L11.5 22.5" stroke="var(--sun)" stroke-width="1.9"/></svg>`,
+  snow: `<svg class="wxicon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="var(--sky)" stroke-width="1.7" stroke-linecap="round"><path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9"/></svg>`
+};
+function wxMeta(code, isNight){
+  if (code == null || isNaN(code)) return null;
+  const c = Number(code);
+  if (c === 0) return { label: isNight ? "ฟ้าโปร่ง" : "แดดจ้า", icon: isNight ? WX_ICONS.moon : WX_ICONS.sun };
+  if (c === 1) return { label:"โปร่งเป็นส่วนใหญ่", icon: isNight ? WX_ICONS.partMoon : WX_ICONS.partSun };
+  if (c === 2) return { label:"เมฆบางส่วน", icon: isNight ? WX_ICONS.partMoon : WX_ICONS.partSun };
+  if (c === 3) return { label:"มีเมฆมาก", icon: WX_ICONS.cloud };
+  if (c === 45 || c === 48) return { label:"มีหมอก", icon: WX_ICONS.fog };
+  if (c >= 51 && c <= 57) return { label:"ฝนปรอย", icon: WX_ICONS.rain };
+  if (c >= 61 && c <= 67) return { label: c>=65 ? "ฝนตกหนัก" : "ฝนตก", icon: WX_ICONS.rain };
+  if ((c >= 71 && c <= 77) || c === 85 || c === 86) return { label:"หิมะ", icon: WX_ICONS.snow };
+  if (c >= 80 && c <= 82) return { label: c===82 ? "ฝนฟ้าคะนอง/หนัก" : "ฝนซู่", icon: WX_ICONS.rain };
+  if (c >= 95 && c <= 99) return { label:"พายุฝนฟ้าคะนอง", icon: WX_ICONS.storm };
+  return null;
+}
+const DROP_SVG = `<svg class="wxicon" viewBox="0 0 16 16" style="width:.85em;height:.85em" aria-hidden="true" fill="currentColor"><path d="M8 2s4.5 5.2 4.5 8.2a4.5 4.5 0 1 1-9 0C3.5 7.2 8 2 8 2Z"/></svg>`;
+
 /* ---------- render ---------- */
 function nextEvents(now){
   const b = bkk(now), list = [];
@@ -70,7 +138,7 @@ function nextEvents(now){
   return list.filter(e=>e.t>now).sort((a,b)=>a.t-b.t);
 }
 const dShort = new Intl.DateTimeFormat("th-TH",{timeZone:TZ,day:"numeric",month:"short"});
-const PHASE_NAME = { 0:"จันทร์ดับ", 90:"ครึ่งดวงข้างขึ้น", 180:"เต็มดวง", 270:"ครึ่งดวงข้างแรม" };
+const fmtWdayShort = new Intl.DateTimeFormat("th-TH",{timeZone:TZ,weekday:"short"});
 function phaseName(e){ if (e<10||e>350) return "จันทร์ดับ"; if (e<80) return "เสี้ยวข้างขึ้น"; if (e<100) return "ครึ่งดวงข้างขึ้น"; if (e<170) return "ค่อนดวงข้างขึ้น";
   if (e<190) return "เต็มดวง"; if (e<260) return "ค่อนดวงข้างแรม"; if (e<280) return "ครึ่งดวงข้างแรม"; return "เสี้ยวข้างแรม"; }
 function moonSvg(e){ const k = (1-Math.cos(e*Math.PI/180))/2, r = 13, rx = Math.abs(Math.cos(e*Math.PI/180))*r, wax = e<180;
@@ -81,14 +149,6 @@ function moonFor(b, now){ const k = key(b); if (!moonCache[k]) { const rs = Moon
   const hk = "n"+Math.floor(now/3600000); if (!moonCache[hk]) moonCache[hk] = Moon2.nextPhase(now);
   return { ...moonCache[k], ph: Moon2.phase(now), next: moonCache[hk] }; }
 
-function nextEvents(now){
-  const b = bkk(now), list = [];
-  [0,1].forEach(n => { const s = sunFor(addDays(b,n));
-    if (s.sunrise) list.push({ t:s.sunrise, label:"พระอาทิตย์ขึ้น", type:"sun" });
-    if (s.sunset)  list.push({ t:s.sunset,  label:"พระอาทิตย์ตก",  type:"sun" }); });
-  EV.forEach(e => { if (e.kind && e.t > now && e.t < now + 2*DAYMS) list.push({ t:e.t, label: e.kind==="H"?"น้ำขึ้นสูงสุด":"น้ำลงต่ำสุด", type:"tide", h:e.h, kind:e.kind }); });
-  return list.filter(e=>e.t>now).sort((a,b)=>a.t-b.t);
-}
 let pmOpen = false, skyAnimated = false;
 const row = (k,v)=>`<dt>${k}</dt><dd class="num">${v}</dd>`;
 const card = (id, big, small, rows, tag, na) => { const st = state[id];
@@ -98,15 +158,49 @@ const card = (id, big, small, rows, tag, na) => { const st = state[id];
 let view = null;   // Bangkok midnight (ms) of the day being viewed; null = today
 const VIEW_MIN = Date.UTC(2026,0,1)-BKK, VIEW_MAX = Date.UTC(2027,11,31)-BKK;
 const fmtWday = new Intl.DateTimeFormat("th-TH",{timeZone:TZ,weekday:"long"});
-const fmtShort = new Intl.DateTimeFormat("th-TH",{timeZone:TZ,weekday:"short",day:"numeric",month:"short"});
 const fmtShortY = new Intl.DateTimeFormat("th-TH",{timeZone:TZ,weekday:"short",day:"numeric",month:"short",year:"numeric"});
 function viewState(now){ const today = dayStart(bkk(now)), viewing = view!=null && view!==today; return { today, viewing, vnow: viewing ? view+12*3600000 : now }; }
+
+function dailyForKey(k){
+  const dly = NET.wx.data && NET.wx.data.daily;
+  if (!dly || !Array.isArray(dly.time)) return null;
+  const i = dly.time.indexOf(k);
+  if (i < 0) return null;
+  const lo = dly.temperature_2m_min && dly.temperature_2m_min[i], hi = dly.temperature_2m_max && dly.temperature_2m_max[i];
+  if (lo == null || hi == null) return null;
+  return {
+    lo, hi,
+    code: dly.weather_code && dly.weather_code[i],
+    rain: dly.precipitation_probability_max && dly.precipitation_probability_max[i],
+    uv: dly.uv_index_max && dly.uv_index_max[i]
+  };
+}
+
+function upcomingRain(now){
+  const h = NET.wx.data && NET.wx.data.hourly;
+  if (!h || !Array.isArray(h.time)) return null;
+  const t0 = Math.floor(now/3600000)*3600000;
+  let best = null, isRainingNow = false;
+  for (let k = 0; k < 4; k++) {
+    const t = t0 + k*3600000, b = bkk(t), hr = Math.floor(b.min/60), ts = `${key(b)}T${pad(hr)}:00`;
+    const i = h.time.indexOf(ts);
+    if (i < 0) continue;
+    const prob = h.precipitation_probability && h.precipitation_probability[i];
+    const code = h.weather_code && h.weather_code[i];
+    if (k === 0 && code != null && code >= 51) isRainingNow = true;
+    if (prob != null && (!best || prob > best.prob)) best = { prob, hr, k };
+  }
+  if (!best) return null;
+  if (best.prob >= 50 || (isRainingNow && best.prob >= 40)) return { prob: best.prob, hr: best.hr, isNow: best.k === 0 };
+  return null;
+}
+
 function renderData(now){
   if (HERE.lat==null) return;
   const { today, viewing, vnow } = viewState(now), mode = document.body.dataset.mode;
   const b = bkk(vnow), s = sunFor(b), nxt = nextEvents(now), n0 = nxt.find(e => mode==="sea" ? e.type==="tide" : e.type==="sun");
   el("next").hidden = !n0;
-  if (n0) el("next").innerHTML = n0 ? `<p class="k">ถัดไป</p><p class="v">${n0.label} <span class="num">${hhmm(n0.t)}</span></p><p class="s">อีก ${durTxt((n0.t-now)/60000)}${n0.h!=null?" · ≈"+n0.h.toFixed(2)+" ม.":""}</p>` : "";
+  if (n0) el("next").innerHTML = `<p class="k">ถัดไป</p><p class="v">${n0.label} <span class="num">${hhmm(n0.t)}</span></p><p class="s">อีก ${durTxt((n0.t-now)/60000)}${n0.h!=null?" · ≈"+n0.h.toFixed(2)+" ม.":""}</p>`;
   const nextSun = viewing ? (s.sunset ? { label:"พระอาทิตย์ตก", t:s.sunset } : null) : nxt.find(e=>e.type==="sun"), nh = nxt.find(e=>e.kind==="H"), nl = nxt.find(e=>e.kind==="L"), trend = nxt.find(e=>e.type==="tide");
   const cur = tideCovers(now) ? levelAt(now) : null, tideDay = !!TIDE.events[key(b)];
   const sunCard = card("sun", nextSun ? `${nextSun.label==="พระอาทิตย์ขึ้น"?"ขึ้น":"ตก"} <span class="num">${hhmm(nextSun.t)}</span>` : "—", "",
@@ -118,18 +212,43 @@ function renderData(now){
       : card("tide", "ไม่มีข้อมูล", "", row("สูงสุด","—")+row("ต่ำสุด","—"), "ไม่มีตารางน้ำ (มีเฉพาะปี "+YEARS_TXT+")", true) ) : card("tide", cur!=null ? `≈<span class="num">${cur.toFixed(2)}</span> ม.` : "ไม่มีข้อมูล", cur!=null && trend ? (trend.kind==="H"?"กำลังขึ้น":"กำลังลง") : "",
     row("สูงถัดไป", cur!=null&&nh?`${hhmm(nh.t)} · ${nh.h.toFixed(2)}`:"—")+row("ต่ำถัดไป", cur!=null&&nl?`${hhmm(nl.t)} · ${nl.h.toFixed(2)}`:"—"),
     cur!=null ? (tideEst(now) ? "เกาะสีชัง · ประมาณ ±30 นาที" : "สถานีเกาะสีชัง") : (tideDay ? "อยู่นอกช่วงจุดอ้างอิงของตาราง" : "ไม่มีตารางน้ำ (มีเฉพาะปี "+YEARS_TXT+")"), cur==null);
-  const gw = n => (NET.wx.data && !viewing) ? hourlyAt(NET.wx.data.hourly, n, now) : null, t2 = gw("temperature_2m"), ft = gw("apparent_temperature"), ws = gw("wind_speed_10m"), wd = gw("wind_direction_10m"), rh = gw("relative_humidity_2m"), rn = gw("precipitation_probability");
+
+  const gw = n => (NET.wx.data && !viewing) ? hourlyAt(NET.wx.data.hourly, n, now) : null;
+  const t2 = gw("temperature_2m"), ft = gw("apparent_temperature"), ws = gw("wind_speed_10m"), wd = gw("wind_direction_10m"), rh = gw("relative_humidity_2m"), rn = gw("precipitation_probability");
+  const wcode = (NET.wx.data && !viewing) ? hourlyCodeAt(NET.wx.data.hourly, now) : null;
+  const sNow = sunFor(bkk(now));
+  const isNight = (sNow.sunrise && now < sNow.sunrise) || (sNow.sunset && now > sNow.sunset);
+  const wmeta = wxMeta(wcode, isNight);
   const COMP = ["เหนือ","ตะวันออกเฉียงเหนือ","ตะวันออก","ตะวันออกเฉียงใต้","ใต้","ตะวันตกเฉียงใต้","ตะวันตก","ตะวันตกเฉียงเหนือ"];
   const windV = ws==null ? "—" : `${wd==null?"":`<svg class="warr" style="transform:rotate(${Math.round(wd+180)}deg)" viewBox="0 0 10 10" role="img" aria-label="ลมจากทิศ${COMP[Math.round(wd/45)%8]}"><path d="M5 1v8M2 6l3 3 3-3"/></svg>`}${Math.round(ws)}<small> กม./ชม.</small>`;
-  const wxCard = t2==null ? card("wx", viewing ? "—" : NET.wx.status==="loading" ? "กำลังดึง…" : "ไม่มีข้อมูล", "", "", viewing ? "ดูได้เฉพาะวันนี้" : NET.wx.status==="error" ? "ดึงไม่ได้ · ดูข้อมูลและข้อจำกัด" : "", true)
-    : card("wx", `<span class="num">${Math.round(t2)}°</span>`, ft==null ? "" : `รู้สึก ${Math.round(ft)}°`, row("ลม", windV)+row("ชื้น", rh==null?"—":Math.round(rh)+"%")+row("ฝน", rn==null?"—":Math.round(rn)+"%"), "", false);
-  const m = moonFor(b, vnow), pct = Math.round(m.ph.frac*100);
+  let wxCard;
+  if (viewing) {
+    const dv = dailyForKey(key(b));
+    if (dv) {
+      const dm = wxMeta(dv.code, false);
+      wxCard = card("wx", `${dm?dm.icon:""}<span class="num rng">${Math.round(dv.lo)}–${Math.round(dv.hi)}°</span>`, dm?dm.label:"ช่วงอุณหภูมิ",
+        row("ฝน", dv.rain==null?"—":Math.round(dv.rain)+"%") + row("UV สูงสุด", dv.uv==null?"—":(Math.round(dv.uv*10)/10)), "พยากรณ์รายวัน", false);
+    } else {
+      wxCard = card("wx", "ไม่มีข้อมูล", "", "", "พยากรณ์ได้ 7 วันข้างหน้า", true);
+    }
+  } else if (t2 == null) {
+    wxCard = card("wx", NET.wx.status==="loading" ? "กำลังดึง…" : "ไม่มีข้อมูล", "", "", NET.wx.status==="error" ? "ดึงไม่ได้ · ดูข้อมูลและข้อจำกัด" : "", true);
+  } else {
+    const rhint = upcomingRain(now);
+    const small = `${wmeta ? wmeta.label + (ft!=null ? " · " : "") : ""}${ft==null ? "" : "รู้สึก " + Math.round(ft) + "°"}`;
+    const tag = rhint ? `โอกาสฝน ${Math.round(rhint.prob)}%${rhint.isNow?" ช่วงนี้":" ช่วง "+pad(rhint.hr)+":00"}` : (NET.wx.stale && NET.wx.fetchedAt ? `แคช ${hm(NET.wx.fetchedAt)}` : "");
+    wxCard = card("wx", `${wmeta?wmeta.icon:""}<span class="num">${Math.round(t2)}°</span>`, small,
+      row("ลม", windV)+row("ชื้น", rh==null?"—":Math.round(rh)+"%")+row("ฝน", rn==null?"—":Math.round(rn)+"%"), tag, false);
+  }
+
+  const m = moonFor(b, vnow), pctM = Math.round(m.ph.frac*100);
   const mn = m.next ? `${({0:"จันทร์ดับ",90:"ครึ่งดวง",180:"เต็มดวง",270:"ครึ่งดวง"})[m.next.deg]} ${dShort.format(m.next.t)}` : "—";
-  const moonCard = card("moon", `${moonSvg(m.ph.elong)}<span class="num">${pct}%</span>`, phaseName(m.ph.elong),
+  const moonCard = card("moon", `${moonSvg(m.ph.elong)}<span class="num">${pctM}%</span>`, phaseName(m.ph.elong),
     row("ขึ้น", m.rise?hhmm(m.rise):"ไม่มีวันนี้")+row("ตก", m.set?hhmm(m.set):"ไม่มีวันนี้")+row("ถัดไป", mn), "", false);
   el("summary").innerHTML = sunCard + wxCard + pmCard(now, viewing) + moonCard + pmPanel(now);
   el("seaCards").innerHTML = tideCard + (PLACE.tide ? moonCard : "");
-  renderAlert(now); heroGlow(now, sunFor(bkk(now)));
+  renderAlert(now); heroGlow(now, sNow);
+  renderWeek(now);
   renderTimeline(viewing ? null : now, b, s);
   if (mode==="sea") renderChart(now, b);
   document.querySelector('[aria-labelledby="h-tide"]').hidden = !PLACE.tide; el("tideTblSec").hidden = !PLACE.tide;
@@ -141,6 +260,43 @@ function renderData(now){
   updateDayBar(now);
   renderSources();
 }
+
+function renderWeek(now){
+  const box = el("weekBody");
+  if (!box) return;
+  const dly = NET.wx.data && NET.wx.data.daily;
+  if (!dly || !Array.isArray(dly.time) || !dly.time.length) {
+    box.innerHTML = `<p class="muted" style="padding:10px 4px">${NET.wx.status==="loading" ? "กำลังดึงพยากรณ์ 7 วัน…" : "ไม่มีข้อมูล (ดูข้อมูลและข้อจำกัด)"}</p>`;
+    return;
+  }
+  const los = dly.temperature_2m_min || [], his = dly.temperature_2m_max || [];
+  const validT = [...los, ...his].filter(v => v != null && isFinite(v));
+  const minT = validT.length ? Math.min(...validT) : 0, maxT = validT.length ? Math.max(...validT) : 1;
+  const span = Math.max(1, maxT - minT);
+  const { today, viewing } = viewState(now), activeMs = viewing ? view : today;
+  box.innerHTML = dly.time.map((dtStr, i) => {
+    const [y, m, d] = dtStr.split("-").map(Number);
+    const ms = Date.UTC(y, m-1, d) - BKK;
+    const dLabel = i===0 ? "วันนี้" : i===1 ? "พรุ่งนี้" : fmtWdayShort.format(ms + 12*3600000);
+    const dSub = dShort.format(ms + 12*3600000);
+    const code = dly.weather_code && dly.weather_code[i];
+    const meta = wxMeta(code, false);
+    const rain = dly.precipitation_probability_max && dly.precipitation_probability_max[i];
+    const lo = los[i], hi = his[i];
+    const barL = (lo!=null && hi!=null) ? ((lo - minT)/span*100).toFixed(1) : 0;
+    const barW = (lo!=null && hi!=null) ? Math.max(10, (hi - lo)/span*100).toFixed(1) : 0;
+    const inRange = ms >= VIEW_MIN && ms <= VIEW_MAX;
+    const act = ms === activeMs;
+    const inner = `<span class="wday">${dLabel}<small class="num">${dSub}</small></span>
+      <span class="wcond">${meta?meta.icon:""}<span>${meta?meta.label:"—"}</span></span>
+      <span class="wrain num${rain!=null && rain<30?" low":""}">${rain!=null?DROP_SVG+Math.round(rain)+"%":"—"}</span>
+      <span class="wtemp num"><span class="wlo">${lo!=null?Math.round(lo)+"°":"—"}</span><span class="wbar" aria-hidden="true"><i style="left:${barL}%;width:${barW}%"></i></span><span class="whi">${hi!=null?Math.round(hi)+"°":"—"}</span></span>`;
+    return inRange
+      ? `<button type="button" class="wrow${act?" act":""}" data-day="${ms}" aria-pressed="${act}">${inner}</button>`
+      : `<div class="wrow">${inner}</div>`;
+  }).join("");
+}
+
 function pct(ms, b){ return ((ms - dayStart(b))/DAYMS*100).toFixed(2); }
 function renderTimeline(now, b, s){
   const parts = [];
@@ -154,6 +310,7 @@ function renderTimeline(now, b, s){
   const sn = sunFor(addDays(b,1));
   el("tlnote").innerHTML = ["อ่อน = กลางวัน", "เข้ม = golden hour" + (s.goldenEveningStart ? ` ${hhmm(s.goldenEveningStart)}–${hhmm(s.sunset)}` : ""), ...(s.dusk18&&sn.dawn18 ? [`ฟ้ามืดสนิท ${hhmm(s.dusk18)}–${hhmm(sn.dawn18)}`] : [])].map(x => `<span class="nw">${x}</span>`).join(" · ");
 }
+
 /* chart */
 const CH = { x0:56, x1:704, y0:26, y1:200, W:720 };
 let chartCtx = null;
@@ -212,13 +369,31 @@ function renderSources(){
   el("updated").textContent = "เมฆ/ฝุ่น: "+fetchedTxt()+" · ตารางน้ำ: ไฟล์ของกรมฯ สร้างเมื่อ 10 ก.ค. 2568 (ฝังในหน้า) · พระอาทิตย์/ดวงจันทร์: คำนวณตอนเปิดหน้า";
 }
 
-/* ---------- sky / clouds (Open-Meteo forecast, fetched in the browser) ---------- */
-const urlWx = () => `https://api.open-meteo.com/v1/forecast?latitude=${LOCATION.lat}&longitude=${LOCATION.lon}&timezone=Asia%2FBangkok&forecast_days=3&hourly=temperature_2m,wind_speed_10m,wind_direction_10m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation_probability,apparent_temperature,relative_humidity_2m,uv_index`;
+/* ---------- sky / clouds / weather (Open-Meteo forecast, fetched in the browser) ---------- */
+const urlWx = () => `https://api.open-meteo.com/v1/forecast?latitude=${LOCATION.lat}&longitude=${LOCATION.lon}&timezone=Asia%2FBangkok&forecast_days=7&hourly=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation_probability,apparent_temperature,relative_humidity_2m,uv_index&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max`;
 const urlAq = () => `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${LOCATION.lat}&longitude=${LOCATION.lon}&timezone=Asia%2FBangkok&forecast_days=2&hourly=pm2_5,pm10`;
 const locKey = () => HERE.lat+","+HERE.lon;
 const NET = { wx:{status:"loading"}, aq:{status:"loading"} };
 const REFRESH = 30*60e3;
 function errMsg(e){ if (e && e.name==="AbortError") return "หมดเวลา (10 วินาที)"; if (e instanceof TypeError) return "เชื่อมต่อไม่ได้ (ออฟไลน์ / ถูกบล็อก / CORS)"; return (e && e.message) || "ไม่ทราบสาเหตุ"; }
+
+function saveNetCache(){
+  if (HERE.lat == null) return;
+  try{
+    localStorage.setItem("bco-net-cache", JSON.stringify({
+      loc: locKey(),
+      wx: NET.wx.data ? { data: NET.wx.data, fetchedAt: NET.wx.fetchedAt } : null,
+      aq: NET.aq.data ? { data: NET.aq.data, fetchedAt: NET.aq.fetchedAt } : null
+    }));
+  }catch(e){}
+}
+function loadNetCache(lk){
+  try{
+    const c = JSON.parse(localStorage.getItem("bco-net-cache") || "null");
+    return c && c.loc === lk ? c : null;
+  }catch(e){ return null; }
+}
+
 async function fetchJson(url, needKey){
   const ctl = new AbortController(), to = setTimeout(()=>ctl.abort(), 10000);
   let res; try{ res = await fetch(url, {signal:ctl.signal}); } finally { clearTimeout(to); }
@@ -230,25 +405,41 @@ async function load(){
   if (HERE.lat==null) return;
   const myPlace = locKey();
   await Promise.all([[urlWx(),"cloud_cover_low","wx"],[urlAq(),"pm2_5","aq"]].map(async ([u,k,n]) => {
-    try{ const d = await fetchJson(u,k); if (myPlace === locKey()) NET[n] = { status:"ok", data: d, fetchedAt:Date.now() }; }
-    catch(e){ if (myPlace === locKey()) NET[n] = { status:"error", err:errMsg(e) }; } }));
+    if (!navigator.onLine && NET[n].data) { NET[n].stale = true; return; }
+    try{
+      const d = await fetchJson(u,k);
+      if (myPlace === locKey()) NET[n] = { status:"ok", data: d, fetchedAt:Date.now(), stale: !navigator.onLine };
+    } catch(e){
+      if (myPlace === locKey()) {
+        if (NET[n].data) NET[n] = { status:"ok", data: NET[n].data, fetchedAt: NET[n].fetchedAt, stale:true, err: errMsg(e) };
+        else NET[n] = { status:"error", err: errMsg(e) };
+      }
+    }
+  }));
+  if (myPlace === locKey() && navigator.onLine) saveNetCache();
   renderData(Date.now());
 }
 const fx = (v,n) => v==null||isNaN(v) ? "—" : Number(v).toFixed(n);
 const hm = ms => hhmm(ms);
 const whyNone = () => NET.wx.status==="loading" ? "กำลังดึง" : NET.wx.err || (NET.wx.data ? "แหล่งตอบแต่ไม่มีค่าเมฆที่เวลาตก (null)" : "—");
-function fetchedTxt(){ const n = NET.wx; return n.fetchedAt ? "ดึงเมื่อ "+hm(n.fetchedAt) : n.status==="loading" ? "กำลังดึง" : "ยังไม่ได้ข้อมูล"; }
+function fetchedTxt(){ const n = NET.wx; return n.fetchedAt ? "ดึงเมื่อ "+hm(n.fetchedAt)+(n.stale?" (แคชออฟไลน์)":"") : n.status==="loading" ? "กำลังดึง" : "ยังไม่ได้ข้อมูล"; }
 function km(a,b,c,d){ const R=6371, r=Math.PI/180, dl=(c-a)*r, dn=(d-b)*r, x=Math.sin(dl/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin(dn/2)**2; return 2*R*Math.asin(Math.sqrt(x)); }
 function netStatus(k){ const n = NET[k], d = n.data;
   if (n.status==="loading") return "กำลังดึงข้อมูล…";
-  if (n.status==="error") return `เชื่อมต่อไม่ได้: ${n.err}`;
-  const grid = d.latitude!=null ? `<br>จุดกริดที่แหล่งตอบ ${fx(d.latitude,2)}°N ${fx(d.longitude,2)}°E (ห่างจุดอ้างอิง ${fx(km(LOCATION.lat,LOCATION.lon,d.latitude,d.longitude),1)} กม.)` : "";
+  if (n.status==="error") return `เชื่อมต่อไม่ได้: ${esc(n.err)}`;
+  const grid = d && d.latitude!=null ? `<br>จุดกริดที่แหล่งตอบ ${fx(d.latitude,2)}°N ${fx(d.longitude,2)}°E (ห่างจุดอ้างอิง ${fx(km(LOCATION.lat,LOCATION.lon,d.latitude,d.longitude),1)} กม.)` : "";
+  if (n.stale) return `ข้อมูลแคชเมื่อ ${n.fetchedAt?hm(n.fetchedAt):"—"} (ออฟไลน์${n.err?": "+esc(n.err):""})${grid}`;
   return `เชื่อมต่อแล้ว · ${n.fetchedAt?"ดึงเมื่อ "+hm(n.fetchedAt):""}${grid}`; }
 
 /* value of an hourly series at time ms (linear between hours); null if outside data */
 function hourlyAt(h, name, ms){ const b = bkk(ms), k = (hh)=>`${key(b)}T${pad(hh)}:00`, hr = Math.floor(b.min/60), f = (b.min%60)/60;
   const i = h.time.indexOf(k(hr)); if (i<0) return null; const arr = h[name]; if (!arr) return null; const a = arr[i], c = arr[i+1];
   if (a==null) return null; return (c==null||f===0) ? a : a*(1-f)+c*f; }
+/* discrete lookup for categorical hourly fields such as weather_code */
+function hourlyCodeAt(h, ms){ if (!h || !Array.isArray(h.weather_code)) return null;
+  const b = bkk(ms), hr = Math.floor(b.min/60), i = h.time.indexOf(`${key(b)}T${pad(hr)}:00`);
+  return i>=0 && h.weather_code[i]!=null ? h.weather_code[i] : null; }
+
 /* Heuristic sunset-colour score 1..5 from cloud layers at sunset. Rules are the app's own (folk rules of thumb), NOT validated against photos. */
 function skyScore(low, mid, high, rain){
   const x = Math.min(100, high + 0.7*mid);                       // cloud that can catch coloured light
@@ -273,8 +464,8 @@ function bar(label, v, cls){ return `<div class="lyr"><span>${label}</span><span
 function cloudHours(now, sunsetMs){ const d = NET.wx.data; if (!d) return ""; const h = d.hourly, k = key(bkk(now)), sh = sunsetMs ? Math.floor(bkk(sunsetMs).min/60) : -1, cols = [];
   for (let hr = 16; hr <= 19; hr++) { const i = h.time.indexOf(`${k}T${pad(hr)}:00`); if (i<0) continue;
     const hi = h.cloud_cover_high[i], mi = h.cloud_cover_mid[i], lo = h.cloud_cover_low[i]; if (hi==null||mi==null||lo==null) continue;
-    const bar = (v,c) => `<i class="${c}" style="height:${Math.max(3,Math.min(100,v)).toFixed(0)}%"></i>`;
-    cols.push(`<div class="hc${hr===sh?" sn":""}" role="img" aria-label="${pad(hr)}:00 เมฆสูง ${Math.round(hi)}% กลาง ${Math.round(mi)}% ต่ำ ${Math.round(lo)}%"><div class="cb">${bar(hi,"hi")}${bar(mi,"mid")}${bar(lo,"lo")}</div><span class="num">${pad(hr)}:00</span></div>`); }
+    const br = (v,c) => `<i class="${c}" style="height:${Math.max(3,Math.min(100,v)).toFixed(0)}%"></i>`;
+    cols.push(`<div class="hc${hr===sh?" sn":""}" role="img" aria-label="${pad(hr)}:00 เมฆสูง ${Math.round(hi)}% กลาง ${Math.round(mi)}% ต่ำ ${Math.round(lo)}%"><div class="cb">${br(hi,"hi")}${br(mi,"mid")}${br(lo,"lo")}</div><span class="num">${pad(hr)}:00</span></div>`); }
   if (!cols.length) return "";
   return `<div class="hrs"><div class="hrstop"><span class="muted">เมฆรายชั่วโมง</span><span class="lg"><i class="hi"></i>สูง<i class="mid"></i>กลาง<i class="lo"></i>ต่ำ</span></div><div class="hcols">${cols.join("")}</div></div>`; }
 function renderSky(now){
@@ -287,29 +478,34 @@ function renderSky(now){
       <p class="muted">${skyReason(k.low,k.mid,k.high)}${k.rain!=null&&k.rain>=30?` · โอกาสฝน ${Math.round(k.rain)}%`:""}</p>
       <div class="lyrs">${bar("เมฆสูง",k.high,"hi")}${bar("เมฆกลาง",k.mid,"mid")}${bar("เมฆต่ำ",k.low,"lo")}</div>${cloudHours(now, d.sunset)}</div>`;
 }
+
 /* running strip: next 24 h, model values as returned (nothing derived except the night shading from computed twilight) */
 function renderRun(now){
   const wx = NET.wx.data && NET.wx.data.hourly, aq = null, box = el("runBody");
   if (!wx) { box.innerHTML = `<p class="muted">${NET.wx.status==="loading" ? "กำลังดึงข้อมูล…" : "ไม่มีข้อมูล (ดูข้อมูลและข้อจำกัด)"}</p>`; return; }
   const at = (h, name, i) => (h && Array.isArray(h[name]) && i>=0 && h[name][i]!=null) ? h[name][i] : null;
-  const t0 = Math.floor(now/3600000)*3600000, today = key(bkk(now)), cols = [];
+  const t0 = Math.floor(now/3600000)*3600000, cols = [];
   for (let k = 0; k < 24; k++) { const t = t0 + k*3600000, b = bkk(t), hr = Math.floor(b.min/60), ts = `${key(b)}T${pad(hr)}:00`, sn = sunFor(b), mid = t + 1800000;
     const iw = wx ? wx.time.indexOf(ts) : -1, ia = aq ? aq.time.indexOf(ts) : -1;
     cols.push({ hr, newDay: hr===0 && k>0, night: (sn.dawn6 && mid < sn.dawn6) || (sn.dusk6 && mid > sn.dusk6),
       pm: at(aq,"pm2_5",ia), ft: at(wx,"apparent_temperature",iw), rh: at(wx,"relative_humidity_2m",iw), uv: at(wx,"uv_index",iw), rain: at(wx,"precipitation_probability",iw) }); }
   const f0 = v => v==null ? "—" : Math.round(v), f1 = v => v==null ? "—" : (Math.round(v*10)/10).toString();
   const cell = (c, v, cls) => `<td class="${c.night?"nt ":""}${c.newDay?"nd ":""}${cls||""}">${v}</td>`;
-  const row = (label, fn, cls) => `<tr><th scope="row">${label}</th>${cols.map(c => cell(c, fn(c), cls && cls(c))).join("")}</tr>`;
+  const trow = (label, fn, cls) => `<tr><th scope="row">${label}</th>${cols.map(c => cell(c, fn(c), cls && cls(c))).join("")}</tr>`;
   box.innerHTML = `<div class="runscroll" tabindex="0" role="region" aria-label="สภาพอากาศรายชั่วโมงสำหรับวิ่ง เลื่อนดูได้">
     <table class="runtbl"><thead><tr><th scope="col"><span class="sr">ชั่วโมง</span></th>${cols.map((c,i) => `<th scope="col" class="${c.night?"nt ":""}${c.newDay?"nd ":""}${i===0?"cur":""}">${pad(c.hr)}${c.newDay?"<small>พรุ่งนี้</small>":i===0?"<small>ตอนนี้</small>":""}</th>`).join("")}</tr></thead><tbody>
-    ${row("รู้สึก °C", c => f0(c.ft))}${row("ชื้น %", c => f0(c.rh))}${row("UV", c => f1(c.uv))}${row("ฝน %", c => f0(c.rain))}
+    ${trow("รู้สึก °C", c => f0(c.ft), c => c.ft==null?"":c.ft>=40?"hot":c.ft>=35?"warn":"")}
+    ${trow("ชื้น %", c => f0(c.rh))}
+    ${trow("UV", c => f1(c.uv), c => c.uv==null?"":c.uv>=8?"hot":c.uv>=6?"warn":"")}
+    ${trow("ฝน %", c => f0(c.rain), c => c.rain!=null && c.rain>=50 ? "rain" : "")}
     </tbody></table></div>
-    <p class="muted runnote"><i class="sw nt"></i>ฟ้ามืด</p>`;
+    <p class="muted runnote"><span class="nw"><i class="sw nt"></i>ฟ้ามืด</span> <span class="nw"><i class="sw warn"></i>ร้อน ≥35° / UV ≥6</span> <span class="nw"><i class="sw hot"></i>ร้อนจัด ≥40° / UV ≥8</span> <span class="nw"><i class="sw rain"></i>ฝน ≥50%</span></p>`;
 }
+
 /* run mode: current values (model, interpolated to now) + light phases (computed) */
 function renderRunNow(now){
   const wx = NET.wx.data && NET.wx.data.hourly, p = pmNow(now), s = sunFor(bkk(now));
-  const g = n => wx ? hourlyAt(wx, n, now) : null, f0 = v => v==null ? "—" : Math.round(v);
+  const g = n => wx ? hourlyAt(wx, n, now) : null;
   const ft = g("apparent_temperature"), rh = g("relative_humidity_2m"), uv = g("uv_index"), rain = g("precipitation_probability");
   const hd = (t,c) => `<h2><i style="background:${c}"></i>${t}</h2>`;
   const pmC = p ? `<article class="sum" aria-label="ฝุ่น PM2.5">${hd("ฝุ่น PM2.5","var(--ink-3)")}<p class="big"><span class="num">${Math.round(p.v25)}</span><span class="unit">µg/m³</span></p><p class="small"><i class="dot" style="background:${p.bd[2]}"></i>${p.bd[1]}</p><dl>${row("PM10", p.v10==null?"—":Math.round(p.v10))}</dl></article>`
@@ -322,6 +518,7 @@ function renderRunNow(now){
   el("runNow").innerHTML = pmC + wxC + lightC;
   el("runPm").innerHTML = pmChartHtml(now);
 }
+
 /* PM: Thai PCD bands for PM2.5 (24-h standard, in force 1 Jun 2023). Model value is hourly, so bands are a rough guide only. */
 const PM_BANDS = [[15,"ดีมาก","#3b9ae1"],[25,"ดี","#3fb36b"],[37.5,"ปานกลาง","#e0b000"],[75,"เริ่มมีผลต่อสุขภาพ","#f08a24"],[Infinity,"มีผลต่อสุขภาพ","#e5484d"]];
 function pmNow(now){ const n = NET.aq, h = n.data && n.data.hourly; if (!h) return null; const v25 = hourlyAt(h,"pm2_5",now); if (v25==null) return null;
@@ -331,11 +528,37 @@ function pmCard(now, viewing){ const n = NET.aq, p = pmNow(now);
   return card("pm", `<span class="num">${Math.round(p.v25)}</span><span class="unit">µg/m³</span>`, `PM2.5 · <i class="dot" style="background:${p.bd[2]}"></i>${p.bd[1]}`,
     row("PM10", p.v10==null?"—":Math.round(p.v10)), `${viewing?"ค่าตอนนี้ · ":""}แตะดูกราฟ <span class="chev${pmOpen?" up":""}" aria-hidden="true"></span>`, false); }
 const PM_ALERT = 37.5;
-function renderAlert(now){ const p = pmNow(now);
-  el("alert").innerHTML = p && p.v25 > PM_ALERT ? `<div class="alert" role="status" style="--c:${p.bd[2]}"><b>ฝุ่น PM2.5 ${Math.round(p.v25)} µg/m³</b> · ${p.bd[1]}</div>` : ""; }
-/* 48 hourly bars (today + tomorrow) from the model; tap/hover a bar for its value */
-let pmSeries = [];
+function renderAlert(now){
+  const { viewing } = viewState(now), mode = document.body.dataset.mode, items = [];
+  if (!navigator.onLine || NET.wx.stale || NET.aq.stale) {
+    const ts = Math.max(NET.wx.fetchedAt||0, NET.aq.fetchedAt||0);
+    items.push(`<div class="alert" role="status" style="--c:var(--ink-3)"><b>โหมดออฟไลน์</b> · ${ts ? "แสดงข้อมูลล่าสุดเมื่อ "+hm(ts) : "ยังไม่มีแคชพยากรณ์"} (พระอาทิตย์/จันทร์/น้ำคำนวณในเครื่อง)</div>`);
+  }
+  const p = pmNow(now);
+  if (p && p.v25 > PM_ALERT) items.push(`<div class="alert" role="status" style="--c:${p.bd[2]}"><b>ฝุ่น PM2.5 ${Math.round(p.v25)} µg/m³</b> · ${p.bd[1]}</div>`);
+  if (!viewing && mode !== "sea") {
+    const r = upcomingRain(now);
+    if (r) items.push(`<div class="alert" role="status" style="--c:var(--sky)"><b>${r.isNow?"มีโอกาสฝนช่วงนี้":"อาจมีฝนใน 3 ชม."}</b> · โอกาสฝน ${Math.round(r.prob)}%${r.isNow?"":" ช่วง "+pad(r.hr)+":00"}</div>`);
+  }
+  if (mode === "run" && NET.wx.data && NET.wx.data.hourly) {
+    const wx = NET.wx.data.hourly, ft = hourlyAt(wx, "apparent_temperature", now), uv = hourlyAt(wx, "uv_index", now);
+    if (ft != null && ft >= 35) {
+      items.push(ft >= 40
+        ? `<div class="alert" role="status" style="--c:#e5484d"><b>ร้อนจัด รู้สึก ${Math.round(ft)}°C</b> · ระวังโรคลมแดด ลดความหนัก/พักบ่อย</div>`
+        : `<div class="alert" role="status" style="--c:#f08a24"><b>อากาศร้อน รู้สึก ${Math.round(ft)}°C</b> · ดื่มน้ำให้เพียงพอ</div>`);
+    }
+    if (uv != null && uv >= 6) {
+      const uv1 = Math.round(uv*10)/10;
+      items.push(uv >= 8
+        ? `<div class="alert" role="status" style="--c:#e5484d"><b>UV สูงมาก (${uv1})</b> · เลี่ยงแดดจ้า/ทากันแดด</div>`
+        : `<div class="alert" role="status" style="--c:#f08a24"><b>UV สูง (${uv1})</b> · ใส่หมวก/ทากันแดด</div>`);
+    }
+  }
+  el("alert").innerHTML = items.join("");
+}
+
 /* 48 hourly bars (today + tomorrow) from the model with dashed warning lines at the Thai PCD level edges; tap/hover a bar for its value */
+let pmSeries = [];
 function pmChartHtml(now){
   const h = NET.aq.data && NET.aq.data.hourly; pmSeries = [];
   if (!h) return `<p class="muted">ยังไม่มีข้อมูลรายชั่วโมง</p>`;
@@ -363,6 +586,7 @@ function togglePm(){ pmOpen = !pmOpen; const m = el("pmMore"), c = document.quer
 el("summary").addEventListener("click", ev => { if (ev.target.closest(".pmhit")) { pmPick(ev); return; } if (ev.target.closest('.sum[data-id="pm"]')) togglePm(); });
 el("summary").addEventListener("pointermove", pmPick);
 el("summary").addEventListener("keydown", ev => { if ((ev.key==="Enter"||ev.key===" ") && ev.target.matches && ev.target.matches('.sum[data-id="pm"]')) { ev.preventDefault(); togglePm(); } });
+el("weekBody").addEventListener("click", ev => { const btn = ev.target.closest && ev.target.closest("button.wrow[data-day]"); if (btn) setView(+btn.dataset.day); });
 
 /* hero tint follows the computed sun phase (decorative; from sunrise/sunset calculation only) */
 function heroGlow(now, s){ const T = (a,b) => a!=null && b!=null && now>=a && now<b; let c = "rgba(96,110,220,.20)";           // night
@@ -372,34 +596,216 @@ function heroGlow(now, s){ const T = (a,b) => a!=null && b!=null && now>=a && no
   else if (T(s.goldenEveningStart, s.sunset)) c = "rgba(246,170,100,.32)";
   else if (T(s.sunset, s.dusk6)) c = "rgba(157,123,176,.28)";
   document.documentElement.style.setProperty("--glow", c); }
-/* clock */
-/* location: one button. First press asks the browser; after that the last fix is reused and refreshed silently while permission is granted. */
+
+/* location: GPS + Place Search + Pinned Places */
 const coordTxt = () => `${HERE.lat.toFixed(2)}°N ${HERE.lon.toFixed(2)}°E`;
-function setLocUi(){ el("locName").textContent = HERE.lat==null ? "" : (HERE.name || coordTxt()); }
-function locate(ok, fail){ if (!navigator.geolocation) { fail({ code:0 }); return; }
-  navigator.geolocation.getCurrentPosition(pos => { const lat = Math.round(pos.coords.latitude*100)/100, lon = Math.round(pos.coords.longitude*100)/100, moved = HERE.lat==null || Math.abs(HERE.lat-lat)>=0.01 || Math.abs(HERE.lon-lon)>=0.01;
-    HERE.lat = lat; HERE.lon = lon; HERE.fixAt = Date.now(); try{ localStorage.setItem("bco-gps", JSON.stringify({lat,lon})); }catch(e){} ok(moved); }, fail, { timeout:10000, maximumAge:300000 }); }
+function savePins(){ try{ localStorage.setItem("bco-pins", JSON.stringify(PINS)); }catch(e){} }
+function setLocUi(){
+  const has = HERE.lat != null;
+  el("locName").textContent = has ? (HERE.name || coordTxt()) : "";
+  el("locBtn").classList.toggle("on", has && HERE.mode === "gps");
+  el("searchBtn").classList.toggle("on", has && HERE.mode === "pick");
+  const pb = el("pinBtn");
+  pb.hidden = !has;
+  if (has) {
+    const pinned = PINS.some(p => sameLoc(p, HERE));
+    pb.setAttribute("aria-pressed", pinned ? "true" : "false");
+    pb.textContent = pinned ? "★ ปักหมุดแล้ว" : "☆ ปักหมุด";
+    pb.setAttribute("aria-label", pinned ? "เลิกปักหมุดสถานที่นี้" : "ปักหมุดสถานที่นี้");
+  }
+  const strip = el("pins");
+  strip.hidden = !PINS.length;
+  strip.innerHTML = PINS.map((p, i) => `<button type="button" class="pinchip${has && sameLoc(p, HERE)?" on":""}" data-i="${i}" role="listitem">${esc(p.name)}</button>`).join("");
+}
+
+function selectPlace(p){
+  const lat = Math.round(p.lat*100)/100, lon = Math.round(p.lon*100)/100;
+  const mode = p.mode === "gps" ? "gps" : "pick";
+  const moved = HERE.lat==null || !sameLoc(HERE, { lat, lon });
+  HERE.mode = mode; HERE.lat = lat; HERE.lon = lon;
+  if (mode === "gps") {
+    HERE.fixAt = Date.now();
+    HERE.name = p.name || (GNAME && sameLoc(GNAME, { lat, lon }) ? GNAME.name : "");
+    try{ localStorage.setItem("bco-gps", JSON.stringify({ lat, lon })); }catch(e){}
+  } else {
+    HERE.name = p.name || coordTxt();
+  }
+  try{ localStorage.setItem("bco-place", JSON.stringify({ mode: HERE.mode, lat: HERE.lat, lon: HERE.lon, name: HERE.name })); }catch(e){}
+  applyHere(moved);
+}
+
 function applyHere(moved){
   document.body.dataset.loc = "ok";
-  if (moved) { HERE.name = GNAME && GNAME.lat===HERE.lat && GNAME.lon===HERE.lon ? GNAME.name : "";
+  if (moved) {
     [sunCache, moonCache].forEach(c => Object.keys(c).forEach(k => delete c[k]));
-    NET.wx = { status:"loading" }; NET.aq = { status:"loading" }; skyAnimated = false; }
+    const cached = loadNetCache(locKey());
+    NET.wx = cached && cached.wx ? { status:"ok", data: cached.wx.data, fetchedAt: cached.wx.fetchedAt, stale: !navigator.onLine } : { status:"loading" };
+    NET.aq = cached && cached.aq ? { status:"ok", data: cached.aq.data, fetchedAt: cached.aq.fetchedAt, stale: !navigator.onLine } : { status:"loading" };
+    skyAnimated = false;
+  }
   HERE.dist = km(HERE.lat, HERE.lon, SICHANG.lat, SICHANG.lon); HERE.tide = HERE.dist <= TIDE_MAX_KM; EV = HERE.tide ? EVALL : [];
-  setLocUi(); renderData(Date.now()); if (moved) { load(); resolveName(); } }
+  setLocUi(); renderData(Date.now());
+  if (moved) load();
+  if (HERE.mode === "gps" && !HERE.name) resolveName();
+}
+
+function locate(ok, fail){ if (!navigator.geolocation) { fail({ code:0 }); return; }
+  navigator.geolocation.getCurrentPosition(pos => ok(pos.coords.latitude, pos.coords.longitude), fail, { timeout:10000, maximumAge:300000 }); }
+
 async function resolveName(){
-  const lat = HERE.lat, lon = HERE.lon; if (HERE.name) return;
+  const lat = HERE.lat, lon = HERE.lon; if (HERE.mode !== "gps" || HERE.name) return;
   const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 8000);
   try{ const r = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=th`, { signal: ctl.signal }); if (!r.ok) return;
     const j = await r.json(), clean = x => String(x||"").replace(/^จังหวัด/,"").trim(), a = clean(j.locality) || clean(j.city), pv = clean(j.principalSubdivision);
     const name = [a, pv].filter((x,i,arr) => x && arr.indexOf(x)===i).join(" · ");
-    if (name && HERE.lat===lat && HERE.lon===lon) { HERE.name = name; GNAME = { lat, lon, name }; try{ localStorage.setItem("bco-gname", JSON.stringify(GNAME)); }catch(e){} setLocUi(); }
-  }catch(e){} finally { clearTimeout(to); } }
+    if (name && HERE.mode==="gps" && sameLoc(HERE, {lat,lon})) {
+      HERE.name = name; GNAME = { lat, lon, name };
+      try{
+        localStorage.setItem("bco-gname", JSON.stringify(GNAME));
+        localStorage.setItem("bco-place", JSON.stringify({ mode:"gps", lat, lon, name }));
+      }catch(e){}
+      setLocUi();
+    }
+  }catch(e){} finally { clearTimeout(to); }
+}
+
 function useLocation(manual){ const b = el("locBtn"); if (b.disabled) return; b.disabled = true; b.classList.add("busy");
-  locate(moved => { b.disabled = false; b.classList.remove("busy"); applyHere(moved); if (manual) toast("อัปเดตตำแหน่งแล้ว"); },
+  locate((lat, lon) => { b.disabled = false; b.classList.remove("busy"); selectPlace({ lat, lon, mode:"gps" }); if (manual) toast("อัปเดตตำแหน่งแล้ว"); },
     err => { b.disabled = false; b.classList.remove("busy"); if (manual || HERE.lat==null) toast(err.code===1 ? "ไม่ได้รับสิทธิ์ตำแหน่ง · เปิดในตั้งค่าเบราว์เซอร์" : err.code===0 ? "เครื่องนี้ไม่รองรับตำแหน่ง" : "หาตำแหน่งไม่ได้ ลองอีกครั้ง"); }); }
 el("locBtn").addEventListener("click", () => useLocation(true));
-function silentRelocate(){ if (HERE.lat==null || !navigator.permissions || !navigator.permissions.query) return;
+function silentRelocate(){ if (HERE.mode!=="gps" || HERE.lat==null || !navigator.permissions || !navigator.permissions.query) return;
   navigator.permissions.query({ name:"geolocation" }).then(st => { if (st.state === "granted") useLocation(false); }).catch(() => {}); }
+
+el("pinBtn").addEventListener("click", () => {
+  if (HERE.lat == null) return;
+  const idx = PINS.findIndex(p => sameLoc(p, HERE));
+  if (idx >= 0) { PINS.splice(idx, 1); savePins(); setLocUi(); toast("เลิกปักหมุดแล้ว"); return; }
+  const name = HERE.name || coordTxt();
+  if (PINS.length >= 8) PINS.pop();
+  PINS.unshift({ lat: HERE.lat, lon: HERE.lon, name });
+  savePins(); setLocUi(); toast("ปักหมุด " + name + " แล้ว");
+});
+el("pins").addEventListener("click", ev => {
+  const c = ev.target.closest && ev.target.closest(".pinchip[data-i]");
+  if (!c) return;
+  const p = PINS[+c.dataset.i];
+  if (p) { selectPlace({ lat: p.lat, lon: p.lon, name: p.name, mode:"pick" }); toast("เปลี่ยนเป็น " + p.name); }
+});
+
+/* Place search dialog */
+const dlg = el("locDlg"), locQ = el("locQ"), locRes = el("locRes"), locSt = el("locSt");
+let searchT = null, searchCtl = null, dlgShown = [];
+function closeDlg(){
+  if (searchCtl) { searchCtl.abort(); searchCtl = null; }
+  clearTimeout(searchT);
+  if (dlg.close && dlg.open) dlg.close(); else dlg.removeAttribute("open");
+}
+function renderDlgDefault(){
+  locSt.textContent = ""; dlgShown = [];
+  let html = "";
+  if (PINS.length) {
+    html += `<p class="dlgsec">สถานที่ที่ปักหมุด</p>` + PINS.map((p, i) =>
+      `<div class="dlgitem"><button type="button" class="dlgpick" data-pin="${i}"><b>${esc(p.name)}</b><small class="num">${p.lat.toFixed(2)}°N ${p.lon.toFixed(2)}°E</small></button><button type="button" class="dlgdel" data-del="${i}" aria-label="ลบ ${esc(p.name)}">×</button></div>`
+    ).join("");
+  }
+  const quick = TH_PLACES.filter(p => p.quick);
+  html += `<p class="dlgsec">เมืองแนะนำ</p><div class="quickgrid">` + quick.map((p, i) =>
+    `<button type="button" class="qbtn" data-q="${i}">${esc(p.name)}</button>`
+  ).join("") + `</div>`;
+  locRes.innerHTML = html;
+}
+function renderSearchRows(list){
+  dlgShown = list;
+  locRes.innerHTML = list.map((p, i) =>
+    `<div class="dlgitem"><button type="button" class="dlgpick" data-hit="${i}"><b>${esc(p.name)}</b><small>${esc(p.sub || (p.lat.toFixed(2)+"°N "+p.lon.toFixed(2)+"°E"))}</small></button></div>`
+  ).join("");
+}
+function matchLocalPlaces(q){
+  const ql = q.toLowerCase();
+  return TH_PLACES.filter(p => p.name.toLowerCase().includes(ql) || p.sub.toLowerCase().includes(ql) || p.q.toLowerCase().includes(ql))
+    .map(p => ({ name: p.name, sub: p.sub, lat: p.lat, lon: p.lon }));
+}
+async function runSearch(q){
+  const local = matchLocalPlaces(q);
+  if (local.length) renderSearchRows(local); else locRes.innerHTML = "";
+  if (!navigator.onLine) {
+    locSt.textContent = local.length ? "ออฟไลน์ · ค้นหาออนไลน์ไม่ได้ (แสดงจากรายชื่อในเครื่อง)" : "ออฟไลน์ · ค้นหาออนไลน์ไม่ได้";
+    return;
+  }
+  if (searchCtl) searchCtl.abort();
+  searchCtl = new AbortController();
+  const ctl = searchCtl, to = setTimeout(() => ctl.abort(), 8000);
+  locSt.textContent = "กำลังค้นหา…";
+  try{
+    const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=th&format=json`, { signal: ctl.signal });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const j = await r.json();
+    if (locQ.value.trim() !== q) return;
+    const raw = (j && Array.isArray(j.results)) ? j.results : [];
+    raw.sort((a, b) => (b.country_code==="TH") - (a.country_code==="TH"));
+    const merged = local.slice();
+    raw.forEach(item => {
+      const lat = Math.round(item.latitude*100)/100, lon = Math.round(item.longitude*100)/100;
+      if (merged.some(m => km(m.lat, m.lon, lat, lon) < 5)) return;
+      const admin = String(item.admin1 || "").replace(/^จังหวัด/, "").trim();
+      const ctry = item.country_code && item.country_code !== "TH" ? (item.country || item.country_code) : "";
+      const sub = [admin, ctry].filter((x, idx, arr) => x && x !== item.name && arr.indexOf(x) === idx).join(" · ");
+      merged.push({ name: item.name, sub, lat, lon });
+    });
+    renderSearchRows(merged);
+    locSt.textContent = merged.length ? "" : `ไม่พบสถานที่ที่ตรงกับ “${q}”`;
+  } catch(e){
+    if (e && e.name === "AbortError" && locQ.value.trim() !== q) return;
+    locSt.textContent = local.length ? "ค้นหาออนไลน์ไม่ได้ · แสดงจากรายชื่อในเครื่อง" : "ค้นหาออนไลน์ไม่ได้ (" + errMsg(e) + ")";
+  } finally {
+    clearTimeout(to);
+  }
+}
+el("searchBtn").addEventListener("click", () => {
+  locQ.value = ""; renderDlgDefault();
+  if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
+  locQ.focus();
+});
+el("locDlgClose").addEventListener("click", closeDlg);
+dlg.addEventListener("click", ev => { if (ev.target === dlg) closeDlg(); });
+dlg.addEventListener("cancel", () => { if (searchCtl) { searchCtl.abort(); searchCtl = null; } });
+locQ.addEventListener("input", () => {
+  clearTimeout(searchT);
+  const q = locQ.value.trim();
+  if (!q) { if (searchCtl) { searchCtl.abort(); searchCtl = null; } renderDlgDefault(); return; }
+  const local = matchLocalPlaces(q);
+  if (local.length) renderSearchRows(local); else locRes.innerHTML = "";
+  searchT = setTimeout(() => runSearch(q), 300);
+});
+locRes.addEventListener("click", ev => {
+  const del = ev.target.closest && ev.target.closest(".dlgdel[data-del]");
+  if (del) {
+    PINS.splice(+del.dataset.del, 1); savePins(); setLocUi();
+    if (!locQ.value.trim()) renderDlgDefault();
+    return;
+  }
+  const qbtn = ev.target.closest && ev.target.closest(".qbtn[data-q]");
+  if (qbtn) {
+    const p = TH_PLACES.filter(x => x.quick)[+qbtn.dataset.q];
+    if (p) { selectPlace({ lat: p.lat, lon: p.lon, name: p.name, mode:"pick" }); closeDlg(); toast("เปลี่ยนเป็น " + p.name); }
+    return;
+  }
+  const pb = ev.target.closest && ev.target.closest(".dlgpick[data-pin]");
+  if (pb) {
+    const p = PINS[+pb.dataset.pin];
+    if (p) { selectPlace({ lat: p.lat, lon: p.lon, name: p.name, mode:"pick" }); closeDlg(); toast("เปลี่ยนเป็น " + p.name); }
+    return;
+  }
+  const hb = ev.target.closest && ev.target.closest(".dlgpick[data-hit]");
+  if (hb) {
+    const p = dlgShown[+hb.dataset.hit];
+    if (p) {
+      const full = p.sub && !p.sub.includes("·") && p.sub !== p.name ? `${p.name} · ${p.sub}` : p.name;
+      selectPlace({ lat: p.lat, lon: p.lon, name: full, mode:"pick" }); closeDlg(); toast("เปลี่ยนเป็น " + p.name);
+    }
+  }
+});
+
 /* mode: overview / running */
 const MODES = ["gen","sea","run"], TABS = { gen:"tabGen", sea:"tabSea", run:"tabRun" };
 function setMode(m, render){ if (!MODES.includes(m)) m = "gen"; document.body.dataset.mode = m; MODES.forEach(k => el(TABS[k]).setAttribute("aria-selected", k===m));
@@ -407,6 +813,7 @@ function setMode(m, render){ if (!MODES.includes(m)) m = "gen"; document.body.da
   if (render) { if (m==="run" && view !== null) view = null; renderData(Date.now()); window.scrollTo(0,0); } }
 MODES.forEach(k => el(TABS[k]).addEventListener("click", () => setMode(k, true)));
 (function(){ let m = "gen"; try{ m = localStorage.getItem("bco-mode") || "gen"; }catch(e){} const h = location.hash.slice(1); if (MODES.includes(h)) m = h; setMode(m, false); })();
+
 /* day picker, share, refresh */
 const ymd = b => `${b.y}-${pad(b.m)}-${pad(b.d)}`;
 function updateDayBar(now){ const { today, viewing, vnow } = viewState(now), cur = viewing ? view : today;
@@ -423,6 +830,13 @@ el("dIn").addEventListener("click", ev => { try{ ev.target.showPicker && ev.targ
 let toastT; function toast(msg){ const t = el("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 2400); }
 function summaryText(now){ const { viewing, vnow } = viewState(now), b = bkk(vnow), s = sunFor(b), L = [];
   L.push(`${HERE.name || coordTxt()} · ${fmtShortY.format(vnow)}`);
+  if (!viewing && NET.wx.data && NET.wx.data.hourly) {
+    const t2 = hourlyAt(NET.wx.data.hourly,"temperature_2m",now), wc = hourlyCodeAt(NET.wx.data.hourly,now), wm = wxMeta(wc,false);
+    if (t2 != null) L.push(`อากาศ ${Math.round(t2)}°C${wm?" · "+wm.label:""}`);
+  } else if (viewing) {
+    const dv = dailyForKey(key(b)), wm = dv && wxMeta(dv.code, false);
+    if (dv) L.push(`อากาศ ${Math.round(dv.lo)}–${Math.round(dv.hi)}°C${wm?" · "+wm.label:""}`);
+  }
   if (s.sunrise && s.sunset) L.push(`พระอาทิตย์ ขึ้น ${hhmm(s.sunrise)} · ตก ${hhmm(s.sunset)}` + (s.goldenEveningStart ? ` · golden hour ${hhmm(s.goldenEveningStart)}` : ""));
   if (!viewing) { const k = skyFor(0, s.sunset); if (k) L.push(`ท้องฟ้าตอนตก ${stars(k.sc)} ${SKY_LABEL[k.sc]} (ประมาณการ)`);
     const p = pmNow(now); if (p) L.push(`PM2.5 ${Math.round(p.v25)} µg/m³ · ${p.bd[1]} (แบบจำลอง)`); }
@@ -436,7 +850,8 @@ el("shareBtn").addEventListener("click", async () => { const t = summaryText(Dat
   try{ const ta = document.createElement("textarea"); ta.value = t; ta.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(ta); ta.select(); const ok = document.execCommand("copy"); ta.remove(); toast(ok ? "คัดลอกสรุปแล้ว" : "คัดลอกไม่ได้"); }catch(e){ toast("คัดลอกไม่ได้"); } });
 el("refBtn").addEventListener("click", async () => { const bt = el("refBtn"); if (bt.disabled) return; bt.disabled = true; bt.textContent = "กำลังดึง…";
   await load(); bt.disabled = false; bt.textContent = "รีเฟรช";
-  const n = (NET.wx.status==="ok") + (NET.aq.status==="ok");
+  const ok = !NET.wx.stale && NET.wx.status==="ok" ? 1 : 0, aqOk = !NET.aq.stale && NET.aq.status==="ok" ? 1 : 0;
+  const n = ok + aqOk;
   toast(n===2 ? "อัปเดตแล้ว " + hm(Date.now()) : n===1 ? "อัปเดตได้บางส่วน · ดูข้อมูลและข้อจำกัด" : "ดึงไม่ได้ · ดูข้อมูลและข้อจำกัด"); });
 
 let lastMinute = -1;
@@ -447,10 +862,17 @@ function tick(){
   const mk = Math.floor(now/60000);
   if (mk !== lastMinute) { lastMinute = mk; renderData(now); }
 }
-if (HERE.lat != null) { applyHere(true); silentRelocate(); } else document.body.dataset.loc = "none";
+if (HERE.lat != null) { applyHere(true); if (HERE.mode === "gps") silentRelocate(); } else { document.body.dataset.loc = "none"; setLocUi(); }
 tick(); setInterval(tick, 1000);
 setInterval(() => { if (!document.hidden) load(); }, REFRESH);
-document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now()-HERE.fixAt > 10*60e3) silentRelocate(); if (!document.hidden && Date.now()-(NET.wx.fetchedAt||0) > 15*60e3 || Date.now()-(NET.aq.fetchedAt||0) > 15*60e3) load(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  if (HERE.mode==="gps" && Date.now()-HERE.fixAt > 10*60e3) silentRelocate();
+  if (Date.now()-(NET.wx.fetchedAt||0) > 15*60e3 || Date.now()-(NET.aq.fetchedAt||0) > 15*60e3) load();
+});
+window.addEventListener("online", () => { if (HERE.lat != null) load(); });
+window.addEventListener("offline", () => { renderData(Date.now()); });
+
 let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => renderData(Date.now()), 150); });
 el("chart").addEventListener("pointermove", hover);
 el("chart").addEventListener("pointerdown", hover);
@@ -466,4 +888,7 @@ el("themeBtn").addEventListener("click",()=>{
   try{ localStorage.setItem("bco-theme", next); }catch(e){}
 });
 
+if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
+}
 setTimeout(() => document.body.classList.remove("intro"), 1800);
