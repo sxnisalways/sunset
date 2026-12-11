@@ -57,3 +57,7 @@
 ## ไอเดียถัดไป (ยังไม่ได้ทำ ผู้ใช้ยังไม่เลือก)
 Open-Meteo Marine (คลื่น/ระดับน้ำจำลอง สำหรับนอกเขตเกาะสีชัง 60 กม.) · ย้อนดูฝุ่นเมื่อวาน · เทียบตารางน้ำปี 2570 กับค่าจริง
 **ไม่ทำ**: "ช่วงเวลาวิ่งที่ดีที่สุด" (ผู้ใช้ปฏิเสธ)
+
+## UI: Atmospheric Glass (Style B)
+- Frosted-glass cards, dynamic sky gradient via `<html data-sky>` (set by `applyAtmosphere` in `src/app.js`), compact hero with temp + clock, icon buttons, segmented tabs.
+- Verified with `tools/verify.py` (9 checks) + screenshots light/dark, mobile/desktop.

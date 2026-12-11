@@ -114,16 +114,16 @@ const WX_ICONS = {
 function wxMeta(code, isNight){
   if (code == null || isNaN(code)) return null;
   const c = Number(code);
-  if (c === 0) return { label: isNight ? "ฟ้าโปร่ง" : "แดดจ้า", icon: isNight ? WX_ICONS.moon : WX_ICONS.sun };
-  if (c === 1) return { label:"โปร่งเป็นส่วนใหญ่", icon: isNight ? WX_ICONS.partMoon : WX_ICONS.partSun };
-  if (c === 2) return { label:"เมฆบางส่วน", icon: isNight ? WX_ICONS.partMoon : WX_ICONS.partSun };
-  if (c === 3) return { label:"มีเมฆมาก", icon: WX_ICONS.cloud };
-  if (c === 45 || c === 48) return { label:"มีหมอก", icon: WX_ICONS.fog };
-  if (c >= 51 && c <= 57) return { label:"ฝนปรอย", icon: WX_ICONS.rain };
-  if (c >= 61 && c <= 67) return { label: c>=65 ? "ฝนตกหนัก" : "ฝนตก", icon: WX_ICONS.rain };
-  if ((c >= 71 && c <= 77) || c === 85 || c === 86) return { label:"หิมะ", icon: WX_ICONS.snow };
-  if (c >= 80 && c <= 82) return { label: c===82 ? "ฝนฟ้าคะนอง/หนัก" : "ฝนซู่", icon: WX_ICONS.rain };
-  if (c >= 95 && c <= 99) return { label:"พายุฝนฟ้าคะนอง", icon: WX_ICONS.storm };
+  if (c === 0) return { label: isNight ? "ฟ้าโปร่ง" : "แดดจ้า", short: isNight ? "ฟ้าโปร่ง" : "แดดจ้า", icon: isNight ? WX_ICONS.moon : WX_ICONS.sun };
+  if (c === 1) return { label:"โปร่งเป็นส่วนใหญ่", short:"โปร่ง", icon: isNight ? WX_ICONS.partMoon : WX_ICONS.partSun };
+  if (c === 2) return { label:"เมฆบางส่วน", short:"เมฆบาง", icon: isNight ? WX_ICONS.partMoon : WX_ICONS.partSun };
+  if (c === 3) return { label:"มีเมฆมาก", short:"เมฆมาก", icon: WX_ICONS.cloud };
+  if (c === 45 || c === 48) return { label:"มีหมอก", short:"หมอก", icon: WX_ICONS.fog };
+  if (c >= 51 && c <= 57) return { label:"ฝนปรอย", short:"ฝนปรอย", icon: WX_ICONS.rain };
+  if (c >= 61 && c <= 67) return { label: c>=65 ? "ฝนตกหนัก" : "ฝนตก", short: c>=65 ? "ฝนหนัก" : "ฝนตก", icon: WX_ICONS.rain };
+  if ((c >= 71 && c <= 77) || c === 85 || c === 86) return { label:"หิมะ", short:"หิมะ", icon: WX_ICONS.snow };
+  if (c >= 80 && c <= 82) return { label: c===82 ? "ฝนฟ้าคะนอง/หนัก" : "ฝนซู่", short: c===82 ? "ฝนหนัก" : "ฝนซู่", icon: WX_ICONS.rain };
+  if (c >= 95 && c <= 99) return { label:"พายุฝนฟ้าคะนอง", short:"พายุฝน", icon: WX_ICONS.storm };
   return null;
 }
 const DROP_SVG = `<svg class="wxicon" viewBox="0 0 16 16" style="width:.85em;height:.85em" aria-hidden="true" fill="currentColor"><path d="M8 2s4.5 5.2 4.5 8.2a4.5 4.5 0 1 1-9 0C3.5 7.2 8 2 8 2Z"/></svg>`;
@@ -236,7 +236,7 @@ function renderData(now){
   } else {
     const rhint = upcomingRain(now);
     const small = `${wmeta ? wmeta.label + (ft!=null ? " · " : "") : ""}${ft==null ? "" : "รู้สึก " + Math.round(ft) + "°"}`;
-    const tag = rhint ? `โอกาสฝน ${Math.round(rhint.prob)}%${rhint.isNow?" ช่วงนี้":" ช่วง "+pad(rhint.hr)+":00"}` : (NET.wx.stale && NET.wx.fetchedAt ? `แคช ${hm(NET.wx.fetchedAt)}` : "");
+    const tag = (NET.wx.stale && NET.wx.fetchedAt ? `แคช ${hm(NET.wx.fetchedAt)}` : "");
     wxCard = card("wx", `${wmeta?wmeta.icon:""}<span class="num">${Math.round(t2)}°</span>`, small,
       row("ลม", windV)+row("ชื้น", rh==null?"—":Math.round(rh)+"%")+row("ฝน", rn==null?"—":Math.round(rn)+"%"), tag, false);
   }
@@ -247,7 +247,7 @@ function renderData(now){
     row("ขึ้น", m.rise?hhmm(m.rise):"ไม่มีวันนี้")+row("ตก", m.set?hhmm(m.set):"ไม่มีวันนี้")+row("ถัดไป", mn), "", false);
   el("summary").innerHTML = sunCard + wxCard + pmCard(now, viewing) + moonCard + pmPanel(now);
   el("seaCards").innerHTML = tideCard + (PLACE.tide ? moonCard : "");
-  renderAlert(now); heroGlow(now, sNow);
+  renderAlert(now); applyAtmosphere(now, sNow, wcode); renderHeroWx(now, {viewing, mode, t2, ft, wmeta, rhint: viewing?null:upcomingRain(now), p: mode==="run"?pmNow(now):null});
   renderWeek(now);
   renderTimeline(viewing ? null : now, b, s);
   if (mode==="sea") renderChart(now, b);
@@ -288,7 +288,7 @@ function renderWeek(now){
     const inRange = ms >= VIEW_MIN && ms <= VIEW_MAX;
     const act = ms === activeMs;
     const inner = `<span class="wday">${dLabel}<small class="num">${dSub}</small></span>
-      <span class="wcond">${meta?meta.icon:""}<span>${meta?meta.label:"—"}</span></span>
+      <span class="wcond">${meta?meta.icon:""}<span>${meta?(meta.short||meta.label):"—"}</span></span>
       <span class="wrain num${rain!=null && rain<30?" low":""}">${rain!=null?DROP_SVG+Math.round(rain)+"%":"—"}</span>
       <span class="wtemp num"><span class="wlo">${lo!=null?Math.round(lo)+"°":"—"}</span><span class="wbar" aria-hidden="true"><i style="left:${barL}%;width:${barW}%"></i></span><span class="whi">${hi!=null?Math.round(hi)+"°":"—"}</span></span>`;
     return inRange
@@ -346,7 +346,7 @@ function renderChart(now, b){
   const nowMs = now, curH = levelAt(nowMs);
   const nowEl = (nowMs>=ds && nowMs<de && curH!=null) ? `<line x1="${X(nowMs).toFixed(1)}" y1="${CH.y0}" x2="${X(nowMs).toFixed(1)}" y2="${CH.y1}" class="nowline"/><circle cx="${X(nowMs).toFixed(1)}" cy="${Y(curH).toFixed(1)}" r="5" class="nowdot"/>` : "";
   svg.setAttribute("aria-label", `กราฟระดับน้ำ 24 ชั่วโมง เกาะสีชัง วันที่ ${b.d}/${b.m}/${b.y+543} ต่ำสุด ${Math.min(...hs).toFixed(2)} สูงสุด ${Math.max(...hs).toFixed(2)} เมตร`);
-  svg.innerHTML = `<g class="grid">${grid}</g><g>${ylab}</g><text x="${CH.x0}" y="${CH.y0-8}" text-anchor="start">เมตร</text><g>${xlab}</g>
+  svg.innerHTML = `<defs><linearGradient id="tideGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--teal)" stop-opacity=".30"/><stop offset="100%" stop-color="var(--teal)" stop-opacity="0"/></linearGradient></defs><g class="grid">${grid}</g><g>${ylab}</g><text x="${CH.x0}" y="${CH.y0-8}" text-anchor="start">เมตร</text><g>${xlab}</g>
     <path d="${area}" class="area"/><path d="${d}" class="line"/>${nowEl}<g>${marks}</g>
     <g id="hov" visibility="hidden"><line id="hovl" y1="${CH.y0}" y2="${CH.y1}" class="hovline"/><circle id="hovc" r="4" class="hovdot"/><text id="hovt" class="num hovtxt" text-anchor="middle" y="${CH.y0-6}"></text></g>
     <rect id="hit" x="${CH.x0}" y="${CH.y0-10}" width="${CH.x1-CH.x0}" height="${CH.y1-CH.y0+20}" fill="transparent"/>`;
@@ -589,13 +589,23 @@ el("summary").addEventListener("keydown", ev => { if ((ev.key==="Enter"||ev.key=
 el("weekBody").addEventListener("click", ev => { const btn = ev.target.closest && ev.target.closest("button.wrow[data-day]"); if (btn) setView(+btn.dataset.day); });
 
 /* hero tint follows the computed sun phase (decorative; from sunrise/sunset calculation only) */
-function heroGlow(now, s){ const T = (a,b) => a!=null && b!=null && now>=a && now<b; let c = "rgba(96,110,220,.20)";           // night
-  if (T(s.dawn6, s.sunrise)) c = "rgba(236,140,160,.26)";
-  else if (T(s.sunrise, s.goldenMorningEnd)) c = "rgba(246,193,119,.30)";
-  else if (T(s.goldenMorningEnd, s.goldenEveningStart)) c = "rgba(90,170,240,.20)";
-  else if (T(s.goldenEveningStart, s.sunset)) c = "rgba(246,170,100,.32)";
-  else if (T(s.sunset, s.dusk6)) c = "rgba(157,123,176,.28)";
-  document.documentElement.style.setProperty("--glow", c); }
+function applyAtmosphere(now, s, wcode){ const T = (a,b) => a!=null && b!=null && now>=a && now<b; let sky = "night";
+  if (T(s.dawn6, s.sunrise)) sky = "dawn";
+  else if (T(s.sunrise, s.goldenMorningEnd) || T(s.goldenEveningStart, s.sunset)) sky = "golden";
+  else if (T(s.goldenMorningEnd, s.goldenEveningStart)) sky = "clear-day";
+  else if (T(s.sunset, s.dusk6)) sky = "dusk";
+  if (wcode != null) { const c = Number(wcode);
+    if (c >= 95) sky = "storm";
+    else if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82)) sky = "rain";
+    else if (sky !== "night" && (c === 3 || c === 45 || c === 48)) sky = "cloudy";
+    else if (sky === "clear-day" && (c === 1 || c === 2)) sky = "partly-day"; }
+  document.documentElement.dataset.sky = sky; }
+function renderHeroWx(now, o){ const h = el("heroWx"); if (!h) return;
+  if (o.viewing || o.t2 == null) { h.innerHTML = ""; h.hidden = true; return; }
+  h.hidden = false;
+  const sub = [o.wmeta ? o.wmeta.label : "", o.ft != null ? "รู้สึก " + Math.round(o.ft) + "°" : ""].filter(Boolean).join(" · ");
+  const rain = o.rhint ? `<p class="hwx-sub">โอกาสฝน ${Math.round(o.rhint.prob)}%${o.rhint.isNow ? " ช่วงนี้" : " ช่วง " + pad(o.rhint.hr) + ":00"}</p>` : "";
+  h.innerHTML = `<div class="hwx-top">${o.wmeta ? o.wmeta.icon : ""}<span class="hwx-temp num">${Math.round(o.t2)}<small>°C</small></span></div><p class="hwx-sub">${sub}</p>${rain}`; }
 
 /* location: GPS + Place Search + Pinned Places */
 const coordTxt = () => `${HERE.lat.toFixed(2)}°N ${HERE.lon.toFixed(2)}°E`;
@@ -610,7 +620,7 @@ function setLocUi(){
   if (has) {
     const pinned = PINS.some(p => sameLoc(p, HERE));
     pb.setAttribute("aria-pressed", pinned ? "true" : "false");
-    pb.textContent = pinned ? "★ ปักหมุดแล้ว" : "☆ ปักหมุด";
+    pb.textContent = pinned ? "★" : "☆";
     pb.setAttribute("aria-label", pinned ? "เลิกปักหมุดสถานที่นี้" : "ปักหมุดสถานที่นี้");
   }
   const strip = el("pins");
@@ -848,8 +858,8 @@ el("shareBtn").addEventListener("click", async () => { const t = summaryText(Dat
   try{ if (navigator.share) { await navigator.share({ text: t }); return; } }catch(e){ if (e && e.name==="AbortError") return; }
   try{ await navigator.clipboard.writeText(t); toast("คัดลอกสรุปแล้ว"); return; }catch(e){}
   try{ const ta = document.createElement("textarea"); ta.value = t; ta.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(ta); ta.select(); const ok = document.execCommand("copy"); ta.remove(); toast(ok ? "คัดลอกสรุปแล้ว" : "คัดลอกไม่ได้"); }catch(e){ toast("คัดลอกไม่ได้"); } });
-el("refBtn").addEventListener("click", async () => { const bt = el("refBtn"); if (bt.disabled) return; bt.disabled = true; bt.textContent = "กำลังดึง…";
-  await load(); bt.disabled = false; bt.textContent = "รีเฟรช";
+el("refBtn").addEventListener("click", async () => { const bt = el("refBtn"); if (bt.disabled) return; bt.disabled = true; bt.classList.add("busy");
+  await load(); bt.disabled = false; bt.classList.remove("busy");
   const ok = !NET.wx.stale && NET.wx.status==="ok" ? 1 : 0, aqOk = !NET.aq.stale && NET.aq.status==="ok" ? 1 : 0;
   const n = ok + aqOk;
   toast(n===2 ? "อัปเดตแล้ว " + hm(Date.now()) : n===1 ? "อัปเดตได้บางส่วน · ดูข้อมูลและข้อจำกัด" : "ดึงไม่ได้ · ดูข้อมูลและข้อจำกัด"); });
@@ -880,7 +890,8 @@ el("chart").addEventListener("pointerleave", () => { const g = el("hov"); if (g)
 
 /* theme */
 const root = document.documentElement;
-function applyTheme(t){ if(t) root.setAttribute("data-theme",t); else root.removeAttribute("data-theme"); }
+function applyTheme(t){ if(t) root.setAttribute("data-theme",t); else root.removeAttribute("data-theme");
+  const dk = t==="dark" || (!t && matchMedia("(prefers-color-scheme:dark)").matches); const mt = el("metaTheme"); if (mt) mt.setAttribute("content", dk ? "#08131f" : "#e9f1f8"); }
 try{ applyTheme(localStorage.getItem("bco-theme")); }catch(e){}
 el("themeBtn").addEventListener("click",()=>{
   const dark = root.getAttribute("data-theme")==="dark" || (!root.getAttribute("data-theme") && matchMedia("(prefers-color-scheme:dark)").matches);

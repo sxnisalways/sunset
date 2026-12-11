@@ -1,4 +1,4 @@
-const CACHE = "bco-0e9b2ab2";
+const CACHE = "bco-a52c1e44";
 const API_CACHE = "bco-api-v1";
 const SHELL = [
   "./",
